@@ -17,6 +17,10 @@ that have nothing to do with the app. That's why the UI test workflow in CI runs
 `map/MapRendererTest` checks the renderer: if it fails, the emulator isn't set up (anymore) and the map tests can't
 be trusted.
 
+The sign-in isn't always needed: in December 2026 a new emulator (API 37 Google Play image, revision 7, Google Play
+services 26.11.36) had the latest renderer without it, and the whole suite passed. So run the check first, and sign in
+only if it fails.
+
 ## One-time setup
 
 1. **Install the system image.** In Android Studio: *Tools > SDK Manager > SDK Platforms*, tick *Show Package
@@ -26,7 +30,7 @@ be trusted.
    - Phone: **Pixel 6**. Keep a 1080 x 2400 screen at 420 dpi: some tests tap positions measured on it.
    - System image: **API 37** with **Google Play** (the one with the Play Store icon).
    - Name: **`MemoryMap_UI_Tests`**, exactly. The script finds the emulator by this name.
-   - Under the advanced settings: RAM **4 GB**, internal storage **8 GB**.
+   - Under the advanced settings: RAM **4 GB** (the emulator raises less to 4 GB for API 37), internal storage **8 GB**.
 
    Check the name with `%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe -list-avds`.
 
@@ -62,13 +66,14 @@ be trusted.
    tag.ids=google_apis_playstore
    target=android-37.0
    ```
-3. **Set up Google Play on it.** Start the emulator (from the Device Manager, or
-   `emulator.exe -avd MemoryMap_UI_Tests`), then:
+3. **Check the renderer.** Run `scripts/ui-tests.sh MapRendererTest`, which also starts the emulator. If it passes,
+   the setup is done.
+4. **Only if it fails, set up Google Play.** On the running emulator:
    - open the **Play Store** and sign in with a Google account (a separate test account is fine: the tests don't
      use it);
    - if a notification asks to **finish setting up the device** or mentions **Play Protect**, tap it and go through
      it.
-4. **Let it download the renderer.** Leave the emulator running for a few minutes (Google says it can take longer).
+5. **Let it download the renderer.** Leave the emulator running for a few minutes (Google says it can take longer).
    Then check:
    ```
    scripts/ui-tests.sh MapRendererTest
@@ -94,6 +99,9 @@ the Windows SDK, so use Git Bash.
 
 The script:
 - finds the running `MemoryMap_UI_Tests` emulator by name, or starts it and waits until it has booted;
+- on Linux, starts it only if 8 GB of memory is free, and limits it to 6 GB without swap and a low CPU priority, so
+  it can't freeze the desktop. An emulator you started yourself has no limits, so let the script start it. With 16 GB
+  of memory, close Android Studio and run `./gradlew --stop` first;
 - turns off the emulator's animations (window, transition and animator scales), as the tests expect; they stay off
   afterwards;
 - runs `connectedDebugAndroidTest` with `ANDROID_SERIAL` set to it, so **no other phone or emulator is touched**
@@ -111,10 +119,13 @@ gallery. Keep your own memories on another emulator or phone: never point `ANDRO
 
 ## Troubleshooting
 
-- **`MapRendererTest` fails, or markers don't show:** the emulator has only the legacy renderer. Check that you are
-  still signed in to the Play Store, finish any setup notification, wait a few minutes and run the check again.
-  A *Wipe Data* in the Device Manager undoes the setup: do step 3 again.
+- **`MapRendererTest` fails, or markers don't show:** the emulator has only the legacy renderer. Sign in to the
+  Play Store if you aren't, finish any setup notification, wait a few minutes and run the check again.
+  A *Wipe Data* in the Device Manager undoes the setup: start again from step 3.
 - **"There is no emulator named MemoryMap_UI_Tests":** the emulator is missing or has another name; see step 2.
 - **The emulator window closes at once:** start it from a terminal (`emulator.exe -avd MemoryMap_UI_Tests`) to see
   why, for example a wrong `image.sysdir.1` or a missing system image.
+- **"Only … MB of memory is free":** close Android Studio, run `./gradlew --stop` and try again.
+- **The emulator disappears during a run (Linux):** `journalctl -k | grep -i "out of memory"` shows whether it went
+  over its memory limit.
 - **"No Java found":** set `JAVA_HOME`, for example to Android Studio's `jbr` folder.

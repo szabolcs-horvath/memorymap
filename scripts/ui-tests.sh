@@ -70,12 +70,36 @@ wait_for() {
     done
 }
 
+# On Linux the emulator gets a hard memory limit without swap and a low CPU priority: without them it can use up the
+# computer's memory and freeze the desktop. Over the limit, Linux stops the emulator and nothing else. The priority comes
+# from systemd's background slice, because KDE resets one set on the emulator itself.
+# The emulator gives API 37 at least 4 GB, whatever the AVD says, and needs some for itself and for cached files.
+EMULATOR_LIMIT_MB=6144
+# The emulator (about 4.5 GB without its cached files), plus Gradle and the Kotlin compiler.
+NEEDED_MB=8192
+limits=()
+if command -v systemd-run > /dev/null; then
+    limits=(systemd-run --user --scope --quiet --slice=background.slice
+        -p "MemoryMax=${EMULATOR_LIMIT_MB}M" -p MemorySwapMax=0)
+fi
+
+check_free_memory() {
+    if [ "$(uname -s)" != "Linux" ]; then return; fi
+    local free_mb
+    free_mb="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+    if [ -n "$free_mb" ] && [ "$free_mb" -lt "$NEEDED_MB" ]; then
+        fail "Only $free_mb MB of memory is free, and the UI tests need $NEEDED_MB MB. Close Android Studio, run" \
+            "'./gradlew --stop' and try again."
+    fi
+}
+
 serial="$(find_serial)"
 if [ -z "$serial" ]; then
     "$EMULATOR" -list-avds | tr -d '\r' | grep -qx "$AVD" ||
         fail "There is no emulator named $AVD. Set it up as docs/ui-tests.md describes."
+    check_free_memory
     echo "Starting the emulator $AVD..."
-    nohup "$EMULATOR" -avd "$AVD" > /dev/null 2>&1 &
+    nohup ${limits[@]+"${limits[@]}"} "$EMULATOR" -avd "$AVD" > /dev/null 2>&1 &
     disown
     started() { serial="$(find_serial)"; [ -n "$serial" ]; }
     wait_for "$AVD to start" started
