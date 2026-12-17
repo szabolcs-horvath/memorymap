@@ -99,9 +99,10 @@ the Windows SDK, so use Git Bash.
 
 The script:
 - finds the running `MemoryMap_UI_Tests` emulator by name, or starts it and waits until it has booted;
-- on Linux, starts it only if 8 GB of memory is free, and limits it to 6 GB without swap and a low CPU priority, so
-  it can't freeze the desktop. An emulator you started yourself has no limits, so let the script start it. With 16 GB
-  of memory, close Android Studio and run `./gradlew --stop` first;
+- on Linux, starts it only if 10 GB of memory is free, and limits it to 8 GB without swap and a low CPU priority, so
+  it can't freeze the desktop. An emulator you started yourself has no limits, so let the script start it. Close
+  Android Studio and run `./gradlew --stop` first if there isn't enough free memory; with 16 GB that may still not be
+  enough;
 - turns off the emulator's animations (window, transition and animator scales), as the tests expect; they stay off
   afterwards;
 - runs `connectedDebugAndroidTest` with `ANDROID_SERIAL` set to it, so **no other phone or emulator is touched**
