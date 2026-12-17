@@ -74,9 +74,9 @@ wait_for() {
 # computer's memory and freeze the desktop. Over the limit, Linux stops the emulator and nothing else. The priority comes
 # from systemd's background slice, because KDE resets one set on the emulator itself.
 # The emulator gives API 37 at least 4 GB, whatever the AVD says, and needs some for itself and for cached files.
-EMULATOR_LIMIT_MB=6144
-# The emulator (about 4.5 GB without its cached files), plus Gradle and the Kotlin compiler.
-NEEDED_MB=8192
+EMULATOR_LIMIT_MB=8192
+# The emulator at its limit, plus Gradle and the Kotlin compiler.
+NEEDED_MB=10240
 limits=()
 if command -v systemd-run > /dev/null; then
     limits=(systemd-run --user --scope --quiet --slice=background.slice
