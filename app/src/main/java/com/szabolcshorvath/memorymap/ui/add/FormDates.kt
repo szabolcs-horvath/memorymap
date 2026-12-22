@@ -124,12 +124,14 @@ internal fun DateRows(
     start: ZonedDateTime,
     end: ZonedDateTime,
     isAllDay: Boolean,
+    enabled: Boolean,
     actions: AddMemoryActions,
     onPick: (PickerRequest) -> Unit,
 ) {
     val context = LocalContext.current
+    val pick = { kind: PickerRequest.Kind -> onPick(PickerRequest(part, kind)) }
     Column(Modifier.padding(vertical = 4.dp)) {
-        SwitchRow(R.string.all_day, isAllDay, Modifier.testTag(TAG_ALL_DAY)) { actions.setAllDay(part, it) }
+        SwitchRow(R.string.all_day, isAllDay, Modifier.testTag(TAG_ALL_DAY), enabled = enabled) { actions.setAllDay(part, it) }
         if (isAllDay) {
             val first = DateTimeFormatterUtil.date(start)
             val last = DateTimeFormatterUtil.date(end)
@@ -138,16 +140,17 @@ internal fun DateRows(
                     modifier = Modifier.weight(DATE_WEIGHT + TIME_WEIGHT),
                     text = if (first == last) first else stringResource(R.string.date_range, first, last),
                     tag = TAG_DATE_RANGE,
+                    enabled = enabled,
                 ) { onPick(PickerRequest(part, DATE_RANGE)) }
             }
         } else {
             DateRow(R.string.start_label) {
-                DateButton(Modifier.weight(DATE_WEIGHT), DateTimeFormatterUtil.date(start), TAG_START_DATE) { onPick(PickerRequest(part, START_DATE)) }
-                DateButton(Modifier.weight(TIME_WEIGHT), DateTimeFormatterUtil.time(context, start), TAG_START_TIME) { onPick(PickerRequest(part, START_TIME)) }
+                DateButton(Modifier.weight(DATE_WEIGHT), DateTimeFormatterUtil.date(start), TAG_START_DATE, enabled) { pick(START_DATE) }
+                DateButton(Modifier.weight(TIME_WEIGHT), DateTimeFormatterUtil.time(context, start), TAG_START_TIME, enabled) { pick(START_TIME) }
             }
             DateRow(R.string.end_label) {
-                DateButton(Modifier.weight(DATE_WEIGHT), DateTimeFormatterUtil.date(end), TAG_END_DATE) { onPick(PickerRequest(part, END_DATE)) }
-                DateButton(Modifier.weight(TIME_WEIGHT), DateTimeFormatterUtil.time(context, end), TAG_END_TIME) { onPick(PickerRequest(part, END_TIME)) }
+                DateButton(Modifier.weight(DATE_WEIGHT), DateTimeFormatterUtil.date(end), TAG_END_DATE, enabled) { pick(END_DATE) }
+                DateButton(Modifier.weight(TIME_WEIGHT), DateTimeFormatterUtil.time(context, end), TAG_END_TIME, enabled) { pick(END_TIME) }
             }
         }
     }
@@ -155,12 +158,20 @@ internal fun DateRows(
 
 /** A setting turned on and off by its row or its switch, with an optional line under its name. */
 @Composable
-internal fun SwitchRow(@StringRes label: Int, checked: Boolean, modifier: Modifier = Modifier, supporting: String? = null, onChange: (Boolean) -> Unit) {
+@Suppress("LongParameterList")
+internal fun SwitchRow(
+    @StringRes label: Int,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -170,7 +181,7 @@ internal fun SwitchRow(@StringRes label: Int, checked: Boolean, modifier: Modifi
                 Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -189,10 +200,10 @@ private fun DateRow(@StringRes label: Int, buttons: @Composable RowScope.() -> U
 }
 
 @Composable
-private fun DateButton(modifier: Modifier, text: String, tag: String, onClick: () -> Unit) {
+private fun DateButton(modifier: Modifier, text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
     // A date can be long ("2026. nov. 15."), and with a large font even the time: less padding than Material's, and
     // text that shrinks to fit. Left to wrap, its last word would go to a second line the button cuts off.
-    OutlinedButton(onClick = onClick, modifier = modifier.testTag(tag), contentPadding = DATE_BUTTON_PADDING) {
+    OutlinedButton(onClick = onClick, modifier = modifier.testTag(tag), enabled = enabled, contentPadding = DATE_BUTTON_PADDING) {
         val style = LocalTextStyle.current
         Text(
             text,

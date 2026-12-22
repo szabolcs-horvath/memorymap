@@ -98,8 +98,9 @@ fun AddMemoryRoute(
 @Composable
 private fun EditRequestQuestion(viewModel: AddMemoryViewModel) {
     val pendingEdit by viewModel.pendingEdit.collectAsState()
+    val isSaving by viewModel.isSaving.collectAsState()
     var askingFor by rememberSaveable { mutableStateOf<Int?>(null) }
-    LaunchedEffect(pendingEdit) {
+    LaunchedEffect(pendingEdit, isSaving) {
         if (pendingEdit != null) viewModel.handlePendingEdit()?.let { askingFor = it }
     }
     val memoryId = askingFor ?: return

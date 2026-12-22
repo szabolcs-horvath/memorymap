@@ -30,10 +30,12 @@ import com.szabolcshorvath.memorymap.util.MediaDetails
 import com.szabolcshorvath.memorymap.util.MediaDetails.withDetails
 import com.szabolcshorvath.memorymap.util.PerfUtil.trace
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -309,10 +311,15 @@ class AddMemoryViewModel(
         }
     }
 
+    /** Picks still being read ([mediaPicked]): a save waits for them, so they go into the memory being saved. */
+    private val readingPicks = mutableListOf<Job>()
+
     /** [uris] were just picked in the photo picker: takes their grants, reads them and adds them first. */
     fun mediaPicked(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        viewModelScope.launch { addPickedMedia(PickedMedia.read(getApplication(), uris, currentDeviceId)) }
+        val reading = viewModelScope.launch { addPickedMedia(PickedMedia.read(getApplication(), uris, currentDeviceId)) }
+        readingPicks += reading
+        reading.invokeOnCompletion { readingPicks -= reading }
     }
 
     /**
@@ -364,34 +371,40 @@ class AddMemoryViewModel(
         publish()
     }
 
+    /**
+     * Saves the form, which is read-only meanwhile (the screen turns its controls off, and an Edit request waits), so
+     * the form cleared at the end is the one saved (BUG-27).
+     */
     fun saveMemoryGroup() {
         if (_isSaving.value) return
         _isSaving.value = true
         publish()
 
-        val saving = form
-        val editingId = editingMemoryId
-        val loaded = unchangedContent
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
+            // Photos picked just before Save may still be being read: they are part of what is saved.
+            readingPicks.toList().joinAll()
+            val saving = form
+            val editingId = editingMemoryId
+            val loaded = unchangedContent
             try {
-                val saved = trace("add_memory_view_model_save_memory_group") {
-                    // File reads (sizes, signatures, possibly a cloud download) happen before the save's transaction,
-                    // so it only writes and doesn't block other writers, such as a backup snapshot, meanwhile.
-                    val preparedMedia = prepareMediaItems(getApplication(), saving.media)
-                    val detailed = readNewDetails(getApplication(), saving.media, preparedMedia)
-                    val edit = editingId?.let { MemoryRepository.Edit(it, loaded::isMemory) }
-                    memories.save(saving.toGroup(editingId ?: 0), edit, detailed.items, detailed.thumbnails, saving.fragmentEntities())
+                val saved = withContext(Dispatchers.IO) {
+                    trace("add_memory_view_model_save_memory_group") {
+                        // File reads (sizes, signatures, possibly a cloud download) happen before the save's
+                        // transaction, so it only writes and doesn't block other writers, such as a backup snapshot.
+                        val preparedMedia = prepareMediaItems(getApplication(), saving.media)
+                        val detailed = readNewDetails(getApplication(), saving.media, preparedMedia)
+                        val edit = editingId?.let { MemoryRepository.Edit(it, loaded::isMemory) }
+                        memories.save(saving.toGroup(editingId ?: 0), edit, detailed.items, detailed.thumbnails, saving.fragmentEntities())
+                    }
                 }
-                withContext(Dispatchers.Main) { onSaved(saved.groupId, saved.savedAsNew) }
+                onSaved(saved.groupId, saved.savedAsNew)
             } catch (e: Exception) {
                 Log.e(TAG, "Error saving memory group", e)
                 _saveResult.send(SaveResult.Error)
             } finally {
                 _isSaving.value = false
-                withContext(Dispatchers.Main) {
-                    releaseDroppedPicks()
-                    publish()
-                }
+                releaseDroppedPicks()
+                publish()
             }
         }
     }
@@ -484,10 +497,11 @@ class AddMemoryViewModel(
     /**
      * Handles the pending edit request, if any: opens the memory when the form has no unsaved changes, and keeps the
      * changes when it is the memory already being edited. Returns the memory to ask about otherwise, whether the
-     * request may replace the unsaved changes ([confirmEdit] or [cancelEdit]); it stays pending meanwhile.
+     * request may replace the unsaved changes ([confirmEdit] or [cancelEdit]); it stays pending meanwhile. While a save
+     * runs it waits: the form is about to be cleared, and the screen asks again once the save is done.
      */
     fun handlePendingEdit(): Int? {
-        val memoryId = pendingEditMemoryId ?: return null
+        val memoryId = pendingEditMemoryId?.takeUnless { _isSaving.value } ?: return null
         return when {
             !hasUnsavedChanges() -> null.also { startEditing(memoryId) }
             memoryId == editingMemoryId -> null.also { pendingEditMemoryId = null }
