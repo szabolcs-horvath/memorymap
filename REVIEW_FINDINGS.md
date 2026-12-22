@@ -2,6 +2,8 @@
 
 Review date: 2026-10-24 · Commit: `75b0502` (master) · Scope: entire repository (build, CI, data layer, backup, UI, resources, tests).
 
+The second review (2026-12-22) is in [REVIEW_FINDINGS_2.md](REVIEW_FINDINGS_2.md); its IDs continue these.
+
 Each finding has a stable ID (e.g. `SEC-1`) so it can be referenced later ("fix BUG-3").
 Severity: **Critical** › **High** › **Medium** › **Low**. Line numbers are as of the commit above.
 Status: ✅ fixed · 🟡 partly fixed · ❔ to verify · ⬜ open. The [index](#index) lists every finding with its status and links to it.

@@ -1,7 +1,7 @@
 # AGENTS.md — Memory Map
 
 Guide for AI agents and new contributors. Read this before changing code.
-Known problems and planned improvements are tracked in [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md) by ID (for example `BUG-3`).
+Known problems and planned improvements are tracked by ID (for example `BUG-3`) in [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md) (the first review) and [REVIEW_FINDINGS_2.md](REVIEW_FINDINGS_2.md) (the second, which continues its IDs and adds implicit state machines, `STATE`).
 Check that file before "fixing" something that looks odd: it may already be catalogued, with a suggested fix. When you fix one, add a **Status** line to it and update its heading marker and index row (see the top of that file).
 Database and schema rules live in `app/src/main/java/com/szabolcshorvath/memorymap/data/AGENTS.md`.
 What device logs and emulator tests showed about media re-linking, and why its rules are what they are, is in [docs/media-relinking.md](docs/media-relinking.md).
