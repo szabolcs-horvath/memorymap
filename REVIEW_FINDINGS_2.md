@@ -40,7 +40,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | 4 | ✅ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
 | 5 | ✅ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
 | 6 | ✅ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
-| 7 | ⬜ | [BUG-24](#bug-24) | Saved dialogs, pickers and scroll positions inside the tabs don't survive a real process death (reproduced). |
+| 7 | ✅ | [BUG-24](#bug-24) | Saved dialogs, pickers and scroll positions inside the tabs don't survive a real process death (reproduced). |
 | 8 | ⬜ | [DATA-17](#data-17) | Failed automatic backups are never retried until the next change, and the only warning disappears after a day. |
 | 9 | ⬜ | [BUG-28](#bug-28) | Settings can stay busy for good after a rotation, or turn its buttons back on while work still runs. |
 | 10 | ⬜ | [BUILD-7](#build-7) | CodeQL has failed on every run since Kotlin 2.5.0: no security scan for days, and a red check on every PR. |
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 6 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 72 open
+✅ 7 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 71 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -75,12 +75,12 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [DATA-23](#data-23) | Low | Two "Memory Map Backups" folders can appear, and one of them is then hidden |
 | ⬜ | [DATA-24](#data-24) | Low | Trimming counts the automatic backups of every device on the account together |
 
-**BUG — Functional bugs** · 3 of 26 fixed
+**BUG — Functional bugs** · 4 of 26 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
 | ✅ | [BUG-23](#bug-23) | High | The memory pager opens on the wrong memory after a save |
-| ⬜ | [BUG-24](#bug-24) | Medium | Saved UI state inside the tabs is lost after a real process death |
+| ✅ | [BUG-24](#bug-24) | Medium | Saved UI state inside the tabs is lost after a real process death |
 | ✅ | [BUG-25](#bug-25) | Medium | The media viewer loads every item, also those known to be missing or from another phone |
 | ⬜ | [BUG-26](#bug-26) | Medium | Videos keep playing in the background, ignore audio focus and restart when the phone is turned |
 | ✅ | [BUG-27](#bug-27) | Medium | The end of a save clears whatever the form holds by then |
@@ -315,13 +315,13 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 - **Checked:** reproduced. A UI test with an older memory: open it from the Timeline, Back, wait 7 s, save a new memory; the pager showed "Older memory" instead of "Newest memory". Turn it into a real test (`AddMemoryTest`) with the fix.
 - **Status:** Fixed. `CommonViewModel.allGroups` drops its last list once the pager has been closed for 5 s (`replayExpirationMillis = 0`), and `MemoryPagerRoute` starts only once the list has its memory, or once the database says the memory is gone (`CommonViewModel.memoryExists`): right after a save, a list still collected can lack the memory just saved. Covered by `AddMemoryTest.aSavedMemoryOpensOnItsOwnPageAlsoLongAfterThePagerWasClosed`, which failed without the fix.
 
-### <a id="bug-24"></a>⬜ BUG-24 · Medium · Saved UI state inside the tabs is lost after a real process death
+### <a id="bug-24"></a>✅ BUG-24 · Medium · Saved UI state inside the tabs is lost after a real process death
 - **Where:** `ui/shell/TabHost.kt:82` (`saveableState.SaveableStateProvider(tab)`); Compose runtime 1.13.1: `SaveableStateHolder` wraps the content in `ReusableContent(key)`, and `GapComposer.updateCompositeKeyWhenWeEnterGroup` mixes that key's `hashCode()` into the keys `rememberSaveable` saves under (only a group's *data key* of enum type gets its ordinal)
 - **What:** `Tab` is an enum, and an enum's `hashCode()` is the object's identity hash, which differs from one process to the next. So every `rememberSaveable` inside a tab is saved under keys that a new process doesn't produce, and nothing comes back: the open date or time picker, the questions before clearing the form or deleting a backup or a preset ([UX-16](REVIEW_FINDINGS.md#ux-16)'s fix), the Timeline's scroll position and search text, Settings' All backups page. The ViewModels' saved state is not affected, which is why the selected tab, the draft and the screens over the tabs come back. The UI tests can't see it ([TEST-7](#test-7)).
   - Hidden behind it: `formVersion` (`ui/add/AddMemoryViewModel.kt:122`) isn't saved and starts again at 0, while the text fields' saved text is keyed by it. Once the fix lets their saved text come back, a field could be filled with an old value when the counter reaches the old number again ([BUG-19](REVIEW_FINDINGS.md#bug-19)'s kind of bug). Save `formVersion` with the draft.
 - **Fix:** `SaveableStateProvider(tab.name)` (a string's hash is the same in every process), and save and restore `formVersion` in `saveState` / `restoreState`.
 - **Checked:** reproduced. On the emulator, with the Add tab's start-date picker open: Home, `adb shell am kill`, back to the app. With the current code the Add tab came back without the picker; with `tab.name` as the key the picker came back (two runs each).
-- **Status:** Open.
+- **Status:** Fixed. `TabHost` keys each tab's saved state by `tab.name`, and the Add form saves `formVersion` with its draft. The screens over the tabs were never affected: their keys are data classes and data objects, whose hashes are the same in every process. Checked with a real process kill on the emulator (the Add tab's start-date picker open, Home, `adb shell am kill`, back to the app): the picker came back in 2 of 2 runs, and was lost in 2 of 2 with the old key. `SaveMediaTest` checks that `formVersion` comes back. The UI tests still can't see it ([TEST-7](#test-7)).
 
 ### <a id="bug-25"></a>✅ BUG-25 · Medium · The media viewer loads every item, also those known to be missing or from another phone
 - **Where:** `ui/media/MediaViewerContent.kt:118-128` (every page loads `item.uri`), `:164-174`, `:182-191`; `ui/memory/MemoryRoute.kt:47-49` (only the tap in the grid checks `isMissing`)

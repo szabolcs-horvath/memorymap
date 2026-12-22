@@ -79,7 +79,9 @@ fun TabHost(selected: Tab, visited: List<Tab>, covered: Boolean, modifier: Modif
                     // One call for both cases, so the tab's content keeps its place (and state) when it is shown or hidden.
                     @Suppress("SpreadOperator") // Two values.
                     CompositionLocalProvider(*locals) {
-                        saveableState.SaveableStateProvider(tab) { content(tab) }
+                        // By name: the key goes into the keys rememberSaveable saves under, and an enum's hash differs
+                        // from one process to the next, so after a real process death nothing would come back (BUG-24).
+                        saveableState.SaveableStateProvider(tab.name) { content(tab) }
                     }
                 }
             }
