@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.szabolcshorvath.memorymap.auth.AccountService
 import com.szabolcshorvath.memorymap.auth.DriveAuthorization
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Sign-in without Google: signing in returns [signInEmail] at once, and Drive access is always granted.
@@ -23,7 +24,14 @@ object FakeAccountService : AccountService {
 
     override suspend fun signOut(context: Context) = Unit
 
-    override suspend fun authorizeDrive(context: Context, email: String): DriveAuthorization = DriveAuthorization.Granted
+    /** When set, a Drive authorization waits for it, as one does while Play services answers. */
+    @Volatile
+    var authorizationGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun authorizeDrive(context: Context, email: String): DriveAuthorization {
+        authorizationGate?.await()
+        return DriveAuthorization.Granted
+    }
 
     override fun checkDriveConsentResult(context: Context, data: Intent?) = Unit
 }

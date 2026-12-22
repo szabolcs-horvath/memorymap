@@ -164,7 +164,7 @@ private fun QuestionDialog(question: Question, onClose: () -> Unit, onConfirm: (
 
 /** Shares the logs ("Send logs"), with the date of the latest backup. */
 private fun sendLogs(context: Context, viewModel: SettingsViewModel, scope: CoroutineScope, messages: Messages) {
-    viewModel.startBusy(context.getString(R.string.preparing_logs))
+    val busy = viewModel.startBusy(context.getString(R.string.preparing_logs))
     scope.launch {
         try {
             // For the logs, not shown: a fixed format.
@@ -174,7 +174,7 @@ private fun sendLogs(context: Context, viewModel: SettingsViewModel, scope: Coro
             }
             if (!LogManager.sendDebugLogs(context, lastBackupDate)) messages.show(R.string.logs_failed, long = true)
         } finally {
-            viewModel.endBusy()
+            viewModel.endBusy(busy)
         }
     }
 }

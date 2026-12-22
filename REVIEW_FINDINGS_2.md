@@ -42,14 +42,14 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | 6 | ✅ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
 | 7 | ✅ | [BUG-24](#bug-24) | Saved dialogs, pickers and scroll positions inside the tabs don't survive a real process death (reproduced). |
 | 8 | ✅ | [DATA-17](#data-17) | Failed automatic backups are never retried until the next change, and the only warning disappears after a day. |
-| 9 | ⬜ | [BUG-28](#bug-28) | Settings can stay busy for good after a rotation, or turn its buttons back on while work still runs. |
+| 9 | ✅ | [BUG-28](#bug-28) | Settings can stay busy for good after a rotation, or turn its buttons back on while work still runs. |
 | 10 | ⬜ | [BUILD-7](#build-7) | CodeQL has failed on every run since Kotlin 2.5.0: no security scan for days, and a red check on every PR. |
 
 ---
 
 ## <a id="index"></a>Index
 
-✅ 8 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 70 open
+✅ 9 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 69 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -75,7 +75,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [DATA-23](#data-23) | Low | Two "Memory Map Backups" folders can appear, and one of them is then hidden |
 | ⬜ | [DATA-24](#data-24) | Low | Trimming counts the automatic backups of every device on the account together |
 
-**BUG — Functional bugs** · 4 of 26 fixed
+**BUG — Functional bugs** · 5 of 26 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
@@ -84,7 +84,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ✅ | [BUG-25](#bug-25) | Medium | The media viewer loads every item, also those known to be missing or from another phone |
 | ⬜ | [BUG-26](#bug-26) | Medium | Videos keep playing in the background, ignore audio focus and restart when the phone is turned |
 | ✅ | [BUG-27](#bug-27) | Medium | The end of a save clears whatever the form holds by then |
-| ⬜ | [BUG-28](#bug-28) | Medium | Settings can stay busy for good, or stop looking busy while work still runs |
+| ✅ | [BUG-28](#bug-28) | Medium | Settings can stay busy for good, or stop looking busy while work still runs |
 | ⬜ | [BUG-29](#bug-29) | Medium | A photo shown as missing stays so after a re-link or a fix that changes no row |
 | ⬜ | [BUG-30](#bug-30) | Medium | The empty Add form keeps the date and time of when it was cleared |
 | ⬜ | [BUG-31](#bug-31) | Low | Disconnect and Re-link crash the app when they fail |
@@ -351,14 +351,14 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 - **Checked:** read. Test: an `AddMemoryViewModelTest` with a slow repository: start a save, `fillForEditing(B)`, and assert B is still being edited after the save.
 - **Status:** Fixed, by making the form read-only while it saves rather than with a form generation: nothing can change it, so the form cleared at the end is the one saved. The screen turns its controls off while saving (text fields, place, dates, fragments, photos; Clear and the colour sliders already were). The save first waits for picks still being read, so a photo picked just before Save is saved with the memory. An Edit request made during a save stays pending until it ends (`handlePendingEdit`), so it asks nothing and then opens. Covered by two `SaveMediaTest` tests (a pick still being read, an Edit request during a save), which fail without the waits. The disabled controls have no test: unit tests don't render Compose here, and on the emulator a save ends before a check could catch it.
 
-### <a id="bug-28"></a>⬜ BUG-28 · Medium · Settings can stay busy for good, or stop looking busy while work still runs
+### <a id="bug-28"></a>✅ BUG-28 · Medium · Settings can stay busy for good, or stop looking busy while work still runs
 - **Where:** `ui/settings/SettingsViewModel.kt:127-131` (`startBusy` / `endBusy`: one value), `:195-216` (`loadBackups`), `:241-244` (a restore's follow-up starts the re-link and a list load together), `:289-301`; `ui/settings/AccountFlow.kt:90-93`, `:112-133`; `ui/settings/SettingsRoute.kt:166-179` (`sendLogs`); `ui/settings/SettingsContent.kt:203-205` (pull to refresh isn't turned off while busy)
 - **What:** Busy is one value that each operation sets and clears, from coroutines of different lifetimes.
   - *Stuck busy:* "Back up now" sets busy, then waits for Drive authorization in the composition's coroutine scope. If the activity is recreated meanwhile (rotation, dark mode), the coroutine is cancelled and rethrows without clearing busy, while the ViewModel keeps it: the card says "Starting backup…" for good and every button is off. Only a pull to refresh (which happens to clear it) or a restart gets out. Turning the phone during "Preparing logs…" cancels the share without a word.
   - *Cleared too early:* after a restore, the re-link and the list load run together; the list usually ends first and clears busy, so the buttons come back on while the re-link still runs (and if all items are valid, no progress message turns them off again). A pull to refresh during a backup or restore does the same: Restore, Delete, Disconnect and Back up now are enabled mid-upload. A quiet list load also ends a pull's refresh indicator early.
 - **Fix:** Track the running operations instead of one value ([STATE-2](#state-2)), and run what must finish (the authorization's wait, the logs) in `viewModelScope`, so a recreation doesn't cancel it.
 - **Checked:** read. Test: a fake `authorizeDrive` that waits until released, then `Ui.rotateToLandscape()` and `SettingsScreen.waitUntilIdle()`.
-- **Status:** Open.
+- **Status:** Fixed. `SettingsViewModel` keeps the operations that run (`RunningOperations`, by the token `startBusy` returns, which `endBusy` takes), and shows the newest one's status: a list load or a pull to refresh no longer ends a backup's, a restore's or a re-link's busy state. The Drive authorization a backup waits for is the ViewModel's own operation, and ends when the wait is cancelled by a recreation (as `onDriveAuthorization(granted = false)`): the user taps "Back up now" again. Left as is: a recreation during "Preparing logs…" still cancels the share (the busy state now ends with it), and pull to refresh stays on while busy. Covered by `RunningOperationsTest` and `SettingsTest.turningThePhoneWhileABackupWaitsForDriveAccessDoesNotLeaveSettingsBusy`, which fails without the cancel.
 
 ### <a id="bug-29"></a>⬜ BUG-29 · Medium · A photo shown as missing stays so after a re-link or a fix that changes no row
 - **Where:** `ui/memory/MemoryViewModel.kt:66-71` (`load` runs again only when Room emits), `util/LocalMediaUtil.kt:41-67` (`relinkNeeded`, keyed by id, URI, device, size and date), `ui/memory/MissingMediaSheetViewModel.kt:149-155`, `util/MissingMedia.kt:39-57`
