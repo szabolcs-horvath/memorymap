@@ -593,6 +593,7 @@ class AddMemoryViewModel(
             // The picker URI is kept as is: its persisted grant survives reboots and does not depend on
             // READ_MEDIA_* permissions, which the user can revoke and Android auto-resets for unused apps.
             MediaItem(
+                id = selected.itemId,
                 groupId = 0,
                 uri = uri.toString(),
                 deviceId = selected.deviceId,

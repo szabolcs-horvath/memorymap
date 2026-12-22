@@ -117,7 +117,7 @@ internal data class FormContent(
                 markerSaturation = group.markerSaturation ?: DEFAULT_MARKER_SATURATION,
                 markerBrightness = group.markerBrightness ?: DEFAULT_MARKER_BRIGHTNESS,
                 media = data.mediaItems.sortedWith(MediaItem.DISPLAY_ORDER).map {
-                    SelectedMedia(it.uri.toUri(), it.type, it.deviceId, it.fileSize, it.dateTaken, it.mediaSignature)
+                    SelectedMedia(it.uri.toUri(), it.type, it.deviceId, it.fileSize, it.dateTaken, it.mediaSignature, itemId = it.id)
                 },
                 fragments = data.fragments.sortedWith(MemoryFragment.DISPLAY_ORDER).map {
                     FragmentEditState(
@@ -188,13 +188,14 @@ private fun SelectedMedia.toBundle() = Bundle().apply {
     putLong(FILE_SIZE, fileSize)
     putLong(DATE_TAKEN, dateTaken)
     putString(SIGNATURE, mediaSignature)
+    putInt(ITEM_ID, itemId)
 }
 
 private fun Bundle.toSelectedMedia(): SelectedMedia? {
     val uri = getParcelable(URI, Uri::class.java)
     val type = MediaType.entries.firstOrNull { it.name == getString(TYPE) }
     if (uri == null || type == null) return null
-    return SelectedMedia(uri, type, getString(DEVICE_ID).orEmpty(), getLong(FILE_SIZE), getLong(DATE_TAKEN), getString(SIGNATURE).orEmpty())
+    return SelectedMedia(uri, type, getString(DEVICE_ID).orEmpty(), getLong(FILE_SIZE), getLong(DATE_TAKEN), getString(SIGNATURE).orEmpty(), getInt(ITEM_ID))
 }
 
 private fun FragmentEditState.toBundle() = Bundle().apply {
@@ -253,6 +254,7 @@ private const val DEVICE_ID = "device_id"
 private const val FILE_SIZE = "file_size"
 private const val DATE_TAKEN = "date_taken"
 private const val SIGNATURE = "signature"
+private const val ITEM_ID = "item_id"
 private const val ID = "id"
 private const val LOCAL_ID = "local_id"
 private const val TIME_VISIBLE = "time_visible"

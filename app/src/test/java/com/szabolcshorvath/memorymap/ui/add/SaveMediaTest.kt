@@ -142,6 +142,39 @@ class SaveMediaTest {
     }
 
     @Test
+    fun `an edit keeps a replacement made meanwhile on the missing-photo sheet, and its grant`() {
+        val id = storedMemory(stored(PICKER_1, "100_aaa", 1), stored(PICKER_2, "200_bbb", 2))
+        grant(PICKER_1, PICKER_2, PICKER_3)
+        fillFormForEditing(id)
+        form.changeTitle("Trip to the lake")
+        // Meanwhile, on the memory's own screen, the second photo is replaced by another one.
+        runBlocking {
+            val seen = dao.getGroupWithMedia(id)!!.mediaItems.single { it.uri == PICKER_2 }
+            db.mediaItemDao().replaceMedia(seen, stored(PICKER_3, "300_ccc", 0))
+        }
+
+        val saved = save()
+
+        assertEquals(listOf(PICKER_1, PICKER_3), saved.media().map { it.uri })
+        assertEquals("300_ccc", saved.media().last().mediaSignature)
+        // The save gives up no grant: the replaced photo's is the sheet's to give up, which the DAO call here doesn't.
+        assertEquals(setOf(PICKER_1, PICKER_2, PICKER_3), grantedUris())
+    }
+
+    @Test
+    fun `an edit doesn't bring back a photo removed meanwhile`() {
+        val id = storedMemory(stored(PICKER_1, "100_aaa", 1), stored(PICKER_2, "200_bbb", 2))
+        fillFormForEditing(id)
+        form.changeTitle("Trip to the lake")
+        runBlocking { dao.deleteMediaItems(dao.getGroupWithMedia(id)!!.mediaItems.filter { it.uri == PICKER_2 }) }
+
+        val saved = save()
+
+        assertEquals(listOf(PICKER_1), saved.media().map { it.uri })
+        assertEquals(listOf(1), saved.media().map { it.order })
+    }
+
+    @Test
     fun `saving a new memory gives up no grants`() {
         grant(PICKER_1)
         newMemory()

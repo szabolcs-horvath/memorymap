@@ -36,7 +36,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 |---|---|---|---|
 | 1 | ✅ | [BUG-23](#bug-23) | After a save, the memory pager often opens on another memory than the one just saved (reproduced). |
 | 2 | ✅ | [DATA-13](#data-13) | After a restore, saving an open edit, or tapping Undo, overwrites whichever restored memory has that id. |
-| 3 | ⬜ | [DATA-14](#data-14) | Saving an edit undoes a missing-photo fix made meanwhile and releases the replacement's grant. |
+| 3 | ✅ | [DATA-14](#data-14) | Saving an edit undoes a missing-photo fix made meanwhile and releases the replacement's grant. |
 | 4 | ⬜ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
 | 5 | ⬜ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
 | 6 | ⬜ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 2 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 76 open
+✅ 3 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 75 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -58,12 +58,12 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [SEC-9](#sec-9) | Low | "Send logs" shares the names, folders and owner apps of unrelated photos without saying so |
 | ⬜ | [SEC-10](#sec-10) | Low | Disconnect doesn't withdraw the app's Drive access |
 
-**DATA — Data loss / integrity** · 1 of 12 fixed
+**DATA — Data loss / integrity** · 2 of 12 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
 | ✅ | [DATA-13](#data-13) | Medium | After a restore, an open edit or a pending Undo writes into whichever memory now has that id |
-| ⬜ | [DATA-14](#data-14) | Medium | Saving an edit writes back the media as they were when the edit opened |
+| ✅ | [DATA-14](#data-14) | Medium | Saving an edit writes back the media as they were when the edit opened |
 | ⬜ | [DATA-15](#data-15) | Medium | A save that finishes in the background comes back as a draft after process death |
 | ⬜ | [DATA-16](#data-16) | Medium | After the activity is recreated, a final delete releases grants an open edit still needs |
 | ⬜ | [DATA-17](#data-17) | Medium | Failed automatic backups go unnoticed and aren't retried |
@@ -212,7 +212,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 - **Checked:** read. Test: a repository test that loads an edit, calls `replaceAllIn` with other contents, saves, and expects `savedAsNew`; and the same for an Undo.
 - **Status:** Fixed, without a restore generation. A save compares the memory stored under the edit's id with the memory the edit loaded, by what the memory itself stores (title, description, place, dates, colour; `FormContent.isMemory`, against the form's unchanged content, which its saved state keeps through process death). Its media aren't compared, since a re-link changes them meanwhile. Only the Add form writes those values, so a difference means a restore put another memory there: the edit is saved as a new memory, saying a backup was restored meanwhile (`SavedAsNew.REPLACED`). An edit that a same-phone backup brings back unchanged still saves into it. Undo puts a memory back under its old id, and ids are never reused, so an Undo that finds the id taken finishes the delete instead. Both checks run in the write's own transaction. Covered by `EditAcrossRestoreTest`, whose two after-restore tests fail without the checks, and `AddMemoryTest.anEditOpenedBeforeARestoreIsSavedAsANewMemoryAndLeavesTheRestoredOneAsItWas`.
 
-### <a id="data-14"></a>⬜ DATA-14 · Medium · Saving an edit writes back the media as they were when the edit opened
+### <a id="data-14"></a>✅ DATA-14 · Medium · Saving an edit writes back the media as they were when the edit opened
 - **Where:** `data/MemoryRepository.kt:77-84` (`saveMediaItems`: matches the old rows by URI, deletes them all, inserts the form's), `ui/add/FormContent.kt:112-114` (`SelectedMedia` keeps no item id), `util/MissingMedia.kt:39-69`
 - **What:** The form holds a copy of each photo's URI, device, size, date and signature, taken when the edit opened. An edit with changes stays open across tab switches and process death (on purpose, [UX-6](REVIEW_FINDINGS.md#ux-6)). Example:
   1. The user edits memory M and changes its title, then switches to the Timeline and opens M.
@@ -221,7 +221,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
   - The missing tile is back and Q is gone. "Remove from memory" is undone the same way. A re-link made meanwhile (the cold start after a process death, or Settings' Re-link) is reverted too: the item goes back to its old URI and device id, whose grant the re-link already released.
 - **Fix:** Keep the `MediaItem.id` in `SelectedMedia` for media loaded for editing (also in its Bundle). In `saveMediaItems`, take the link columns and details from the current row with that id while it is still in the memory, and leave out items whose row is gone.
 - **Checked:** read. Test: in `SaveMediaTest`, load M into the form, `replaceMedia` one of its rows, save, and assert the row still holds the replacement and its grant.
-- **Status:** Open.
+- **Status:** Fixed. `SelectedMedia.itemId` keeps the id of an item loaded for editing (also in its Bundle). When an edit replaces its memory's media, `saveMediaItems` takes such an item as it is stored then, with the form's order, so a re-link or a replacement made meanwhile stays, and an item removed meanwhile stays removed. Picks keep the old handling, and an edit saved as a new memory keeps the form's copies. Covered by two `SaveMediaTest` tests (a replacement and a removal made meanwhile), which fail without the fix.
 
 ### <a id="data-15"></a>⬜ DATA-15 · Medium · A save that finishes in the background comes back as a draft after process death
 - **Where:** `ui/add/AddMemoryViewModel.kt:144-145`, `:442-450` (the draft is put in the saved state only when Android saves the activity's state, at `onStop`), `:423-431` (`onSaved`)

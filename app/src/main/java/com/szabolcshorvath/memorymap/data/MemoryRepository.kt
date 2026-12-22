@@ -94,12 +94,27 @@ class MemoryRepository(private val context: Context, private val db: MemoryMapDa
      * longer uses. Database work only: runs inside the save transaction.
      */
     private suspend fun saveMediaItems(groupId: Int, media: List<MediaItem>, replacing: Boolean): Set<String> {
-        val previous = if (replacing) dao.getGroupWithMedia(groupId)?.mediaItems.orEmpty().associateBy { it.uri } else emptyMap()
+        val previousRows = if (replacing) dao.getGroupWithMedia(groupId)?.mediaItems.orEmpty() else emptyList()
+        val previousById = previousRows.associateBy { it.id }
+        val previousByUri = previousRows.associateBy { it.uri }
         if (replacing) dao.deleteMediaByGroupId(groupId)
-        // Items kept through an edit keep the details they were saved with: the form doesn't carry them.
-        val items = media.map { item -> previous[item.uri]?.let { item.withDetailsOf(it) } ?: item }.map { it.copy(groupId = groupId) }
+        val items = media
+            .mapNotNull { item ->
+                when {
+                    // Saved as a new memory: the form's copy is all there is.
+                    !replacing -> item
+                    // An item loaded for editing is taken as it is stored now, with the form's order: another screen
+                    // may have re-linked or replaced it meanwhile. If it was removed meanwhile, it stays removed.
+                    item.id != 0 -> previousById[item.id]?.copy(order = item.order)
+                    // A pick keeps the details stored for the same photo, if the memory had it already.
+                    else -> previousByUri[item.uri]?.let { item.withDetailsOf(it) } ?: item
+                }
+            }
+            // A replacement made meanwhile may be a photo the form picked too.
+            .distinctBy { it.mediaSignature.ifEmpty { it.uri } }
+            .mapIndexed { index, item -> item.copy(id = 0, groupId = groupId, order = index + 1) }
         dao.insertMediaItems(items)
-        return previous.keys - items.mapTo(HashSet()) { it.uri }
+        return previousByUri.keys - items.mapTo(HashSet()) { it.uri }
     }
 
     /** Stores [items] in this order (numbered from 1). */
