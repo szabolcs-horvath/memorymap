@@ -232,6 +232,18 @@ class SaveMediaTest {
     }
 
     @Test
+    fun `the form's version comes back after process death, so its fields don't take an old saved text`() {
+        val id = storedMemory()
+        fillFormForEditing(id)
+        form.resetForm()
+        val version = form.uiState.value.formVersion
+
+        val afterProcessDeath = restoredForm(storeState())
+
+        assertEquals(version, afterProcessDeath.uiState.value.formVersion)
+    }
+
+    @Test
     fun `a draft that wasn't saved comes back after process death`() {
         newMemory()
 

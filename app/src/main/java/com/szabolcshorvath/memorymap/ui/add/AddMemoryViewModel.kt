@@ -469,6 +469,8 @@ class AddMemoryViewModel(
         putStringArrayList(PICKED_URIS, ArrayList(pickedUris))
         pickingFragment?.let { putString(PICKING_FRAGMENT, it) }
         putBoolean(COLOR_EXPANDED, colorExpanded)
+        // The text fields' saved text is kept by it: a counter starting again at 0 could give them an old text back.
+        putInt(FORM_VERSION, formVersion)
     }
 
     private fun restoreState(state: Bundle) {
@@ -479,6 +481,7 @@ class AddMemoryViewModel(
         pendingEditMemoryId = state.getInt(PENDING_EDIT_MEMORY_ID).takeIf { state.containsKey(PENDING_EDIT_MEMORY_ID) }
         pickingFragment = state.getString(PICKING_FRAGMENT)
         colorExpanded = state.getBoolean(COLOR_EXPANDED)
+        formVersion = state.getInt(FORM_VERSION)
     }
 
     /**
@@ -658,6 +661,7 @@ class AddMemoryViewModel(
         private const val PICKING_FRAGMENT = "picking_fragment"
         private const val PICKED_URIS = "picked_uris"
         private const val COLOR_EXPANDED = "color_expanded"
+        private const val FORM_VERSION = "form_version"
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
