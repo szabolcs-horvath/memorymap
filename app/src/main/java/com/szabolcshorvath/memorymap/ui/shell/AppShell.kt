@@ -300,7 +300,7 @@ private fun detailEntry(detail: Detail, shell: ShellViewModel, tabs: TabViewMode
 @Composable
 private fun MediaViewer(detail: Detail.MediaViewer, shell: ShellViewModel) {
     val viewModel: MediaViewerViewModel = viewModel(factory = MediaViewerViewModel.factory(detail.memoryId, detail.itemId))
-    val items by viewModel.mediaItems.collectAsStateWithLifecycle()
+    val items by viewModel.media.collectAsStateWithLifecycle()
     // While it is started: the tab bar and the system bars hide.
     LifecycleStartEffect(Unit) {
         shell.mediaViewerShown = true
@@ -312,6 +312,7 @@ private fun MediaViewer(detail: Detail.MediaViewer, shell: ShellViewModel) {
             items = items,
             initialItemId = viewModel.currentItemId,
             onCurrentItem = { viewModel.currentItemId = it },
+            onOpenMissing = { shell.open(Detail.MissingMedia(it.id)) },
             onBack = { shell.close(detail) },
         )
     }

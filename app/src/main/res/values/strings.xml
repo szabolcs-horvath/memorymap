@@ -73,6 +73,7 @@
     <string name="missing_media_show_more">Show more</string>
     <string name="missing_media_choose_another">Choose another photo…</string>
     <string name="missing_media_remove">Remove from memory</string>
+    <string name="missing_media_look_for_it">Look for it</string>
     <string name="missing_media_use_title">Use this one instead?</string>
     <string name="missing_media_use_message">It was taken %1$s. It takes the missing one\'s place in this memory.</string>
     <string name="missing_media_use">Use it</string>

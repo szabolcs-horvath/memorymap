@@ -32,6 +32,11 @@ object MissingPhotoSheet {
 
     fun assertGone() = ComposeUi.assertGone("The sheet for a missing photo", hasText(TITLE))
 
+    /** The sheet is open over a screen that shows its title too (the viewer's page for the missing photo). */
+    fun assertShownOverItsPage() {
+        ComposeUi.waitFor("The sheet's Remove from memory", hasText("Remove from memory"))
+    }
+
     /** The sheet says [text], such as that it needs access or that nothing was taken nearby. */
     fun assertMessage(text: String) {
         ComposeUi.waitFor("The message \"$text\"", hasTestTag("missing_message") and hasText(text), unmerged = true)
