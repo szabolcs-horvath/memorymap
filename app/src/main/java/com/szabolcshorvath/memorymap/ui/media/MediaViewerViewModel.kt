@@ -1,5 +1,6 @@
 package com.szabolcshorvath.memorymap.ui.media
 
+import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -12,9 +13,12 @@ import com.szabolcshorvath.memorymap.appContainer
 import com.szabolcshorvath.memorymap.data.MediaItem
 import com.szabolcshorvath.memorymap.data.MemoryRepository
 import com.szabolcshorvath.memorymap.ui.common.STATE_FLOW_TIMEOUT_MILLIS
+import com.szabolcshorvath.memorymap.ui.memory.MediaTile
+import com.szabolcshorvath.memorymap.ui.memory.mediaTiles
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -23,16 +27,21 @@ import kotlinx.coroutines.flow.stateIn
  * and follow its changes (a re-link, a reorder, a removal).
  */
 class MediaViewerViewModel(
+    application: Application,
     memoryId: Int,
     private val openedItemId: Int,
     private val savedState: SavedStateHandle,
     memories: MemoryRepository,
 ) : ViewModel() {
 
-    /** The memory's media, or null until they are loaded. An empty list: the memory or its media are gone. */
-    val mediaItems: StateFlow<List<MediaItem>?> = memories
+    /**
+     * The memory's media, or null until they are loaded. An empty list: the memory or its media are gone. Those that
+     * need re-linking are marked, as on the memory page: the viewer never loads them (BUG-25).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val media: StateFlow<List<MediaTile>?> = memories
         .groupWithMediaFlow(memoryId)
-        .map { group -> group?.mediaItems?.sortedWith(MediaItem.DISPLAY_ORDER).orEmpty() }
+        .mapLatest { group -> mediaTiles(application, memories, group?.mediaItems?.sortedWith(MediaItem.DISPLAY_ORDER).orEmpty()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_FLOW_TIMEOUT_MILLIS), null)
 
     /** The item on screen, by id: kept through rotation and process death, and right when the list changes. */
@@ -48,7 +57,8 @@ class MediaViewerViewModel(
         /** Creates the viewer's ViewModel for memory [memoryId]'s media, opened on item [itemId]. */
         fun factory(memoryId: Int, itemId: Int): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                MediaViewerViewModel(memoryId, itemId, createSavedStateHandle(), this[APPLICATION_KEY]!!.appContainer.memories)
+                val app = this[APPLICATION_KEY]!!
+                MediaViewerViewModel(app, memoryId, itemId, createSavedStateHandle(), app.appContainer.memories)
             }
         }
     }

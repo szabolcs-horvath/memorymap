@@ -88,7 +88,7 @@ fun MissingMediaSheetContent(state: State, item: MediaItem?, thumbnail: ByteArra
             .verticalScroll(rememberScrollState())
             .padding(bottom = 16.dp),
     ) {
-        if (item != null) Header(item, thumbnail)
+        if (item != null) MissingMediaHeader(item, thumbnail, Modifier.padding(horizontal = SHEET_PADDING, vertical = 8.dp))
         Search(state)
         if (state == State.NeedsAccess) AllowAccessButton(actions::allowAccess)
         (state as? State.NotFound)?.let { notFound ->
@@ -100,10 +100,11 @@ fun MissingMediaSheetContent(state: State, item: MediaItem?, thumbnail: ByteArra
     }
 }
 
+/** What the missing photo or video was: its stored thumbnail, that it can't be found, and its details. */
 @Composable
-private fun Header(item: MediaItem, thumbnail: ByteArray?) {
+internal fun MissingMediaHeader(item: MediaItem, thumbnail: ByteArray?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    Row(Modifier.padding(horizontal = SHEET_PADDING, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (thumbnail != null) {
             val description = stringResource(R.string.missing_media_thumbnail)
             AsyncImage(

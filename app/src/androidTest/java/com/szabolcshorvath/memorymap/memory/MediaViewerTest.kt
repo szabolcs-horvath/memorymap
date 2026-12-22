@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.szabolcshorvath.memorymap.screens.Flows
 import com.szabolcshorvath.memorymap.screens.MediaViewerScreen
 import com.szabolcshorvath.memorymap.screens.MemoryScreen
+import com.szabolcshorvath.memorymap.screens.MissingPhotoSheet
 import com.szabolcshorvath.memorymap.screens.Ui
 import com.szabolcshorvath.memorymap.testing.MemoryMapAppRule
 import com.szabolcshorvath.memorymap.testing.TestData
@@ -60,6 +61,26 @@ class MediaViewerTest {
         MediaViewerScreen.assertColorAt(BLUE)
         MediaViewerScreen.swipeToPrevious()
         MediaViewerScreen.assertColorAt(GREEN)
+    }
+
+    /**
+     * A photo that needs re-linking isn't loaded (its URI may name another photo of this phone now): its page shows
+     * what it was, and leads to the missing-photo sheet (BUG-25).
+     */
+    @Test
+    fun aMissingPhotoShowsWhatItWasInsteadOfLoadingAndLeadsToTheSheet() {
+        val trip = TestData.memory(TRIP)
+        TestData.photo(trip, RED, order = 0)
+        TestData.missingPhoto(trip, dateTaken = 0, order = 1)
+        openMemory()
+        MemoryScreen.openPhoto(0)
+        MediaViewerScreen.assertColorAt(RED)
+
+        MediaViewerScreen.swipeToNext()
+        MediaViewerScreen.assertShowingMissingPhoto()
+        MediaViewerScreen.lookForIt()
+
+        MissingPhotoSheet.assertShownOverItsPage()
     }
 
     @Test

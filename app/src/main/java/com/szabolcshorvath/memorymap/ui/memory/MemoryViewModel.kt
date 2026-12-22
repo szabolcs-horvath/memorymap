@@ -40,6 +40,19 @@ class MediaTile(val item: MediaItem, val missing: Boolean, val thumbnail: ByteAr
     override fun hashCode() = 31 * item.hashCode() + missing.hashCode()
 }
 
+/**
+ * [media] as tiles, in this order: marks those that need re-linking and adds their stored thumbnails. A tile that
+ * can't be loaded shows its thumbnail, if it has one, also when the check doesn't know yet: a photo deleted from the
+ * gallery while the app runs fails only when it loads.
+ */
+suspend fun mediaTiles(application: Application, memories: MemoryRepository, media: List<MediaItem>): List<MediaTile> {
+    val missing = withContext(Dispatchers.IO) {
+        media.filter { LocalMediaUtil.hasMissingMedia(application, listOf(it)) }.mapTo(HashSet()) { it.id }
+    }
+    val thumbnails = memories.getThumbnails(media.map { it.mediaSignature })
+    return media.map { MediaTile(it, it.id in missing, thumbnails[it.mediaSignature]) }
+}
+
 /** What the memory page shows. [group] is null until the memory is loaded, and once it has been deleted. */
 data class MemoryUiState(
     val group: MemoryGroup? = null,
@@ -74,17 +87,10 @@ class MemoryViewModel(
     private var fragmentsOrderJob: Job? = null
 
     private suspend fun load(data: MemoryGroupWithMedia): MemoryUiState {
-        val media = data.mediaItems.sortedWith(MediaItem.DISPLAY_ORDER)
-        val missing = withContext(Dispatchers.IO) {
-            media.filter { LocalMediaUtil.hasMissingMedia(application, listOf(it)) }.mapTo(HashSet()) { it.id }
-        }
-        // A tile that can't be loaded shows the photo's stored thumbnail, if it has one. Also when the check above
-        // doesn't know yet: a photo deleted from the gallery while the app runs fails only when it loads.
-        val thumbnails = memories.getThumbnails(media.map { it.mediaSignature })
         return MemoryUiState(
             group = data.group,
             fragments = data.fragments.sortedWith(MemoryFragment.DISPLAY_ORDER),
-            media = media.map { MediaTile(it, it.id in missing, thumbnails[it.mediaSignature]) },
+            media = mediaTiles(application, memories, data.mediaItems.sortedWith(MediaItem.DISPLAY_ORDER)),
         )
     }
 

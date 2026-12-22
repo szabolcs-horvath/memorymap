@@ -6,12 +6,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -65,6 +74,8 @@ import com.szabolcshorvath.memorymap.AppServices
 import com.szabolcshorvath.memorymap.R
 import com.szabolcshorvath.memorymap.data.MediaItem
 import com.szabolcshorvath.memorymap.data.MediaType
+import com.szabolcshorvath.memorymap.ui.memory.MediaTile
+import com.szabolcshorvath.memorymap.ui.memory.MissingMediaHeader
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import androidx.media3.common.MediaItem as PlayerItem
 
@@ -81,16 +92,25 @@ private val POSITION_TRACK_HEIGHT = 4.dp
 private val POSITION_HANDLE_SIZE = DpSize(4.dp, 20.dp)
 private val POSITION_HANDLE_GAP = 3.dp
 
+private val MISSING_PAGE_PADDING = 24.dp
+
 /** The scrim behind the top bar, so its arrow and text read over a light photo. */
 private const val TOP_BAR_SCRIM_ALPHA = 0.5f
 
 /**
  * A memory's photos and videos, full screen on black, one per page. Photos zoom (pinch or double-tap) and load sharper
  * as they do. Tapping shows or hides a top bar (a back arrow and which item this is) and a video's controls. [items] is
- * null until they are loaded; the viewer opens on [initialItemId] and reports each item it turns to.
+ * null until they are loaded; the viewer opens on [initialItemId] and reports each item it turns to. An item that needs
+ * re-linking shows what it was, and [onOpenMissing] opens the sheet that looks for it.
  */
 @Composable
-fun MediaViewerContent(items: List<MediaItem>?, initialItemId: Int, onCurrentItem: (Int) -> Unit, onBack: () -> Unit) {
+fun MediaViewerContent(
+    items: List<MediaTile>?,
+    initialItemId: Int,
+    onCurrentItem: (Int) -> Unit,
+    onOpenMissing: (MediaItem) -> Unit,
+    onBack: () -> Unit,
+) {
     // The surface gives the player's times and icons their colour, light on the black.
     Surface(
         modifier = Modifier
@@ -100,31 +120,41 @@ fun MediaViewerContent(items: List<MediaItem>?, initialItemId: Int, onCurrentIte
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Box {
-            if (items != null) Pages(items, initialItemId, onCurrentItem, onBack)
+            if (items != null) Pages(items, initialItemId, onCurrentItem, onOpenMissing, onBack)
         }
     }
 }
 
 @Composable
-private fun Pages(items: List<MediaItem>, initialItemId: Int, onCurrentItem: (Int) -> Unit, onBack: () -> Unit) {
+private fun Pages(
+    items: List<MediaTile>,
+    initialItemId: Int,
+    onCurrentItem: (Int) -> Unit,
+    onOpenMissing: (MediaItem) -> Unit,
+    onBack: () -> Unit,
+) {
     // Pages are keyed by item, so the viewer stays on its item when the list changes (an item removed before it).
-    val pagerState = rememberPagerState(initialPage = items.indexOfFirst { it.id == initialItemId }.coerceAtLeast(0)) {
+    val pagerState = rememberPagerState(initialPage = items.indexOfFirst { it.item.id == initialItemId }.coerceAtLeast(0)) {
         items.size
     }
     var controlsShown by rememberSaveable { mutableStateOf(true) }
     val toggleControls = { controlsShown = !controlsShown }
     LaunchedEffect(pagerState, items) {
-        snapshotFlow { pagerState.currentPage }.collect { page -> items.getOrNull(page)?.let { onCurrentItem(it.id) } }
+        snapshotFlow { pagerState.currentPage }.collect { page -> items.getOrNull(page)?.let { onCurrentItem(it.item.id) } }
     }
     HorizontalPager(
         state = pagerState,
         modifier = Modifier
             .fillMaxSize()
             .testTag(TAG_PAGER),
-        key = { items[it].id },
+        key = { items[it].item.id },
     ) { page ->
-        val item = items[page]
-        if (item.type == MediaType.VIDEO) {
+        val tile = items[page]
+        val item = tile.item
+        if (tile.missing) {
+            // Never loaded: its URI may name another photo of this phone now, such as a restored MediaStore URI.
+            MissingPage(tile, onOpen = { onOpenMissing(item) }, onTap = toggleControls)
+        } else if (item.type == MediaType.VIDEO) {
             VideoPage(item, isCurrent = page == pagerState.settledPage, controlsShown, toggleControls)
         } else {
             PhotoPage(item, toggleControls)
@@ -157,6 +187,24 @@ private fun ViewerTopBar(visible: Boolean, position: String, onBack: () -> Unit)
                 navigationIconContentColor = Color.White,
             ),
         )
+    }
+}
+
+/** A photo or video that needs re-linking: what it was, and the way to the sheet that looks for it. */
+@Composable
+private fun MissingPage(tile: MediaTile, onOpen: () -> Unit, onTap: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .clickable(interactionSource = null, indication = null, onClick = onTap)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(MISSING_PAGE_PADDING),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        MissingMediaHeader(tile.item, tile.thumbnail)
+        Spacer(Modifier.height(MISSING_PAGE_PADDING))
+        Button(onClick = onOpen) { Text(stringResource(R.string.missing_media_look_for_it)) }
     }
 }
 

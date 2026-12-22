@@ -39,7 +39,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | 3 | ✅ | [DATA-14](#data-14) | Saving an edit undoes a missing-photo fix made meanwhile and releases the replacement's grant. |
 | 4 | ✅ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
 | 5 | ✅ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
-| 6 | ⬜ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
+| 6 | ✅ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
 | 7 | ⬜ | [BUG-24](#bug-24) | Saved dialogs, pickers and scroll positions inside the tabs don't survive a real process death (reproduced). |
 | 8 | ⬜ | [DATA-17](#data-17) | Failed automatic backups are never retried until the next change, and the only warning disappears after a day. |
 | 9 | ⬜ | [BUG-28](#bug-28) | Settings can stay busy for good after a rotation, or turn its buttons back on while work still runs. |
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 5 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 73 open
+✅ 6 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 72 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -75,13 +75,13 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [DATA-23](#data-23) | Low | Two "Memory Map Backups" folders can appear, and one of them is then hidden |
 | ⬜ | [DATA-24](#data-24) | Low | Trimming counts the automatic backups of every device on the account together |
 
-**BUG — Functional bugs** · 2 of 26 fixed
+**BUG — Functional bugs** · 3 of 26 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
 | ✅ | [BUG-23](#bug-23) | High | The memory pager opens on the wrong memory after a save |
 | ⬜ | [BUG-24](#bug-24) | Medium | Saved UI state inside the tabs is lost after a real process death |
-| ⬜ | [BUG-25](#bug-25) | Medium | The media viewer loads every item, also those known to be missing or from another phone |
+| ✅ | [BUG-25](#bug-25) | Medium | The media viewer loads every item, also those known to be missing or from another phone |
 | ⬜ | [BUG-26](#bug-26) | Medium | Videos keep playing in the background, ignore audio focus and restart when the phone is turned |
 | ✅ | [BUG-27](#bug-27) | Medium | The end of a save clears whatever the form holds by then |
 | ⬜ | [BUG-28](#bug-28) | Medium | Settings can stay busy for good, or stop looking busy while work still runs |
@@ -323,12 +323,12 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 - **Checked:** reproduced. On the emulator, with the Add tab's start-date picker open: Home, `adb shell am kill`, back to the app. With the current code the Add tab came back without the picker; with `tab.name` as the key the picker came back (two runs each).
 - **Status:** Open.
 
-### <a id="bug-25"></a>⬜ BUG-25 · Medium · The media viewer loads every item, also those known to be missing or from another phone
+### <a id="bug-25"></a>✅ BUG-25 · Medium · The media viewer loads every item, also those known to be missing or from another phone
 - **Where:** `ui/media/MediaViewerContent.kt:118-128` (every page loads `item.uri`), `:164-174`, `:182-191`; `ui/memory/MemoryRoute.kt:47-49` (only the tap in the grid checks `isMissing`)
 - **What:** The viewer pages through all of a memory's media and loads each URI. Steps: restore a backup from an older phone whose items have MediaStore URIs (`content://media/external/images/media/38`), and re-linking finds some of them but not others. Open a found photo and swipe to one that wasn't found. With photo access, that page loads *this* phone's MediaStore item 38: an unrelated, maybe private, photo shown as part of the memory. That is the case `isMediaValid`'s comment and `docs/media-relinking.md` warn about, and AGENTS.md says media from another device is not loaded. Any other missing item, or a photo deleted while the app runs, shows a black page with no message and no way to the missing-photo sheet.
 - **Fix:** Have `MediaViewerViewModel` mark the missing items, as `MemoryViewModel.load` does. Show those as a page with the stored thumbnail, the details and a button to the missing-photo sheet, and never load their URI. Show the same page when an image or video fails to load.
 - **Checked:** read. Test: in `MediaViewerTest`, a found photo next to one from `TestData.photoSavedByAnotherApp`, swipe, and assert no gallery photo shows.
-- **Status:** Open.
+- **Status:** Fixed for items known to be missing. `MediaViewerViewModel` marks them with the memory page's own check (`mediaTiles`, now shared), and the viewer never loads their URI: their page shows what they were (`MissingMediaHeader`, the sheet's thumbnail, title and details) and "Look for it", which opens the missing-photo sheet. Left as is: a page whose file fails to load without being known as missing (a photo deleted while the app runs) still shows black. Covered by `MediaViewerTest.aMissingPhotoShowsWhatItWasInsteadOfLoadingAndLeadsToTheSheet`, which fails without the fix. It uses a missing photo picker item: the privacy case of a restored MediaStore URI that names another photo of this phone isn't reproduced, since a test can't choose MediaStore ids.
 
 ### <a id="bug-26"></a>⬜ BUG-26 · Medium · Videos keep playing in the background, ignore audio focus and restart when the phone is turned
 - **Where:** `ui/media/MediaViewerContent.kt:182-232` (`VideoPage`)

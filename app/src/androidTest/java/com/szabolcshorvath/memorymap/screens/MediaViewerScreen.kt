@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -20,6 +21,16 @@ object MediaViewerScreen {
     }
 
     fun assertGone() = ComposeUi.assertGone("The full-screen viewer", hasContentDescription("Photo"))
+
+    /** A photo that needs re-linking shows what it was instead of being loaded. */
+    fun assertShowingMissingPhoto() {
+        ComposeUi.waitFor("The missing photo's page", hasText("This photo can't be found"))
+    }
+
+    /** Opens the missing-photo sheet from a missing photo's page ([MissingPhotoSheet]). */
+    fun lookForIt() {
+        ComposeUi.waitFor("Look for it", hasText("Look for it")).performClick()
+    }
 
     /** Leaves the viewer with its top bar's back arrow (the top bar shows when the viewer opens). */
     fun close() {
