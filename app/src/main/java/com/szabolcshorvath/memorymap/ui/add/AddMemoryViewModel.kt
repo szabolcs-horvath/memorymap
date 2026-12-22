@@ -68,6 +68,9 @@ class AddMemoryViewModel(
 
         /** An edit whose memory was deleted meanwhile was saved as a new memory. */
         SAVED_AS_NEW(R.string.memory_saved_as_new, long = true),
+
+        /** An edit whose memory a restore replaced by another one with its id was saved as a new memory (DATA-13). */
+        SAVED_AS_NEW_AFTER_RESTORE(R.string.memory_saved_as_new_after_restore, long = true),
     }
 
     private val _saveNotices = Channel<SaveNotice>(Channel.BUFFERED)
@@ -368,6 +371,7 @@ class AddMemoryViewModel(
 
         val saving = form
         val editingId = editingMemoryId
+        val loaded = unchangedContent
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val saved = trace("add_memory_view_model_save_memory_group") {
@@ -375,7 +379,8 @@ class AddMemoryViewModel(
                     // so it only writes and doesn't block other writers, such as a backup snapshot, meanwhile.
                     val preparedMedia = prepareMediaItems(getApplication(), saving.media)
                     val detailed = readNewDetails(getApplication(), saving.media, preparedMedia)
-                    memories.save(saving.toGroup(editingId ?: 0), editingId, detailed.items, detailed.thumbnails, saving.fragmentEntities())
+                    val edit = editingId?.let { MemoryRepository.Edit(it, loaded::isMemory) }
+                    memories.save(saving.toGroup(editingId ?: 0), edit, detailed.items, detailed.thumbnails, saving.fragmentEntities())
                 }
                 withContext(Dispatchers.Main) { onSaved(saved.groupId, saved.savedAsNew) }
             } catch (e: Exception) {
@@ -418,14 +423,14 @@ class AddMemoryViewModel(
     /**
      * Clears the form here, so it is empty whenever the screen is shown next. Opens the saved memory only
      * if the Add screen is on screen: a save that finishes after the user left must not jump there later.
-     * [savedAsNew]: an edit whose memory was deleted meanwhile was saved as a new memory, which the user is told.
+     * [savedAsNew]: why an edit was saved as a new memory, which the user is told.
      */
-    private suspend fun onSaved(groupId: Int, savedAsNew: Boolean) {
+    private suspend fun onSaved(groupId: Int, savedAsNew: MemoryRepository.SavedAsNew?) {
         resetForm()
-        if (savedAsNew) {
-            _saveNotices.send(SaveNotice.SAVED_AS_NEW)
-        } else if (!isScreenShown) {
-            _saveNotices.send(SaveNotice.SAVED)
+        when {
+            savedAsNew == MemoryRepository.SavedAsNew.DELETED -> _saveNotices.send(SaveNotice.SAVED_AS_NEW)
+            savedAsNew == MemoryRepository.SavedAsNew.REPLACED -> _saveNotices.send(SaveNotice.SAVED_AS_NEW_AFTER_RESTORE)
+            !isScreenShown -> _saveNotices.send(SaveNotice.SAVED)
         }
         _saveResult.send(SaveResult.Success(groupId, openMemory = isScreenShown))
     }

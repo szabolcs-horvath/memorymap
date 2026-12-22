@@ -34,29 +34,48 @@ class MemoryRepository(private val context: Context, private val db: MemoryMapDa
         return db.mediaThumbnailDao().getThumbnails(known).associate { it.signature to it.jpeg }
     }
 
-    /** What [save] did. [savedAsNew]: an edit whose memory was deleted meanwhile was saved as a new memory. */
-    data class Saved(val groupId: Int, val savedAsNew: Boolean)
+    /** Why an edit was saved as a new memory instead. */
+    enum class SavedAsNew {
+        /** The memory was deleted meanwhile. */
+        DELETED,
+
+        /** Another memory has its id now: a backup was restored meanwhile. */
+        REPLACED
+    }
+
+    /** The memory an edit saves into: its [id], and [isEditedMemory], whether a memory stored under it is the one the edit loaded. */
+    class Edit(val id: Int, val isEditedMemory: (MemoryGroup) -> Boolean)
+
+    /** What [save] did. [savedAsNew]: why an edit was saved as a new memory, or null if it wasn't. */
+    data class Saved(val groupId: Int, val savedAsNew: SavedAsNew?)
 
     /**
      * Saves [group] with its [media] and [fragments] (their group ids and orders are set here) and the [thumbnails] of
-     * newly picked media, in one transaction. [editingId]: the memory being edited, whose media and fragments are
-     * replaced; media kept through the edit keep the details stored about them. Then releases the grants of the media
-     * the edit removed, if nothing else uses them. Reads no files: prepare the media before calling this.
+     * newly picked media, in one transaction. [editing]: the memory being edited, whose media and fragments are
+     * replaced; media kept through the edit keep the details stored about them. Then releases the grants of the media the edit removed,
+     * if nothing else uses them. Reads no files: prepare the media before calling this.
      */
     suspend fun save(
         group: MemoryGroup,
-        editingId: Int?,
+        editing: Edit?,
         media: List<MediaItem>,
         thumbnails: List<MediaThumbnail>,
         fragments: List<MemoryFragment>
     ): Saved = withContext(Dispatchers.IO) {
-        var savedAsNew = false
+        var savedAsNew: SavedAsNew? = null
         var removedUris: Set<String> = emptySet()
         val savedId = db.withTransaction("save_memory_group") {
-            // An edit of a memory deleted meanwhile (from its own screen) updates nothing:
-            // it is saved as a new memory, so the user's changes aren't lost.
-            val updatedId = editingId?.takeIf { dao.updateGroup(group.copy(id = it)) > 0 }
-            savedAsNew = editingId != null && updatedId == null
+            // An edit of a memory deleted meanwhile (from its own screen) updates nothing: it is saved as a new memory,
+            // so the user's changes aren't lost. So is one whose id names another memory now: a restore keeps the
+            // backup's ids (DATA-13).
+            val stored = editing?.let { dao.getGroupWithMedia(it.id)?.group }
+            savedAsNew = when {
+                editing == null -> null
+                stored == null -> SavedAsNew.DELETED
+                !editing.isEditedMemory(stored) -> SavedAsNew.REPLACED
+                else -> null
+            }
+            val updatedId = editing?.id?.takeIf { savedAsNew == null && dao.updateGroup(group.copy(id = it)) > 0 }
             val groupId = updatedId ?: dao.insertGroup(group.copy(id = 0)).toInt()
 
             removedUris = saveMediaItems(groupId, media, replacing = updatedId != null)
@@ -105,10 +124,16 @@ class MemoryRepository(private val context: Context, private val db: MemoryMapDa
         return deleted
     }
 
-    /** Puts back a memory [delete] removed, with its media and fragments. */
-    suspend fun undoDelete(deleted: MemoryGroupWithMedia) {
-        dao.restoreDeletedGroup(deleted)
-        AutomaticBackups.schedule(context)
+    /**
+     * Puts back a memory [delete] removed, with its media and fragments, under its old id. Ids are never reused, so a
+     * memory with that id now came from a restore meanwhile: it is left alone, and the delete is finished instead
+     * ([finishDelete], keeping [keptUris]) (DATA-13).
+     */
+    suspend fun undoDelete(deleted: MemoryGroupWithMedia, keptUris: Set<String>) {
+        val undone = db.withTransaction("undo_delete_memory_group") {
+            (dao.getGroupWithMedia(deleted.group.id) == null).also { if (it) dao.restoreDeletedGroup(deleted) }
+        }
+        if (undone) AutomaticBackups.schedule(context) else finishDelete(deleted, keptUris)
     }
 
     /**

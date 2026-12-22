@@ -189,7 +189,10 @@ class SaveMediaTest {
     }
 
     /** Opens stored memory [id] in the form, as Edit does. */
-    private fun fillFormForEditing(id: Int) = form.fillForEditing(runBlocking { dao.getGroupWithMedia(id)!! })
+    private fun fillFormForEditing(id: Int) {
+        form.fillForEditing(runBlocking { dao.getGroupWithMedia(id)!! })
+        form.markUnchanged()
+    }
 
     private fun stored(uri: String, signature: String, order: Int) = MediaItem(
         groupId = 0,

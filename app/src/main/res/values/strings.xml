@@ -22,6 +22,7 @@
     <string name="auto_backup_failed">The last automatic backup failed. Tap \"Back up now\" to try again.</string>
     <string name="memory_saved">Memory saved</string>
     <string name="memory_saved_as_new">This memory was deleted meanwhile, so your changes were saved as a new memory</string>
+    <string name="memory_saved_as_new_after_restore">A backup was restored meanwhile, so your changes were saved as a new memory</string>
     <string name="memory_save_failed">Couldn\'t save the memory. Please try again.</string>
     <string name="discard_draft_title">Discard the new memory?</string>
     <string name="discard_draft_message">Editing this memory replaces the memory you started on the Add tab.</string>
