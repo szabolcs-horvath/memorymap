@@ -1,7 +1,9 @@
 package com.szabolcshorvath.memorymap.ui.add
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.net.toUri
@@ -48,7 +50,9 @@ class SaveMediaTest {
     private lateinit var db: MemoryMapDatabase
     private lateinit var dao: MemoryGroupDao
     private val context get() = RuntimeEnvironment.getApplication()
-    private val form by lazy { AddMemoryViewModel(context, SavedStateHandle(), MemoryRepository(context, db)).also { it.releaseGrants = {} } }
+    private val repository by lazy { MemoryRepository(context, db) }
+    private val savedState = SavedStateHandle()
+    private val form by lazy { AddMemoryViewModel(context, savedState, repository).also { it.releaseGrants = {} } }
 
     @BeforeEach
     fun setUp() {
@@ -204,6 +208,44 @@ class SaveMediaTest {
     }
 
     @Test
+    fun `a new memory saved after the app went to the background doesn't come back as a draft after process death`() {
+        newMemory()
+        val stored = storeState() // The app goes to the background before the save ends.
+        save()
+
+        val afterProcessDeath = restoredForm(stored)
+
+        awaitOnMain("the saved draft to be dropped") { afterProcessDeath.form.title == null }
+    }
+
+    @Test
+    fun `an edit saved after the app went to the background doesn't come back with its changes after process death`() {
+        val id = storedMemory()
+        fillFormForEditing(id)
+        form.changeTitle("Trip to the lake")
+        val stored = storeState()
+        save()
+
+        val afterProcessDeath = restoredForm(stored)
+
+        awaitOnMain("the saved edit to be closed") { afterProcessDeath.editingMemoryId == null }
+    }
+
+    @Test
+    fun `a draft that wasn't saved comes back after process death`() {
+        newMemory()
+
+        val afterProcessDeath = restoredForm(storeState())
+
+        // Gives the check after the restore time to finish (it queries the database in the background).
+        repeat(SETTLE_CHECKS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(SETTLE_CHECK_MS)
+        }
+        assertEquals("Trip", afterProcessDeath.form.title)
+    }
+
+    @Test
     fun `saving a new memory gives up no grants`() {
         grant(PICKER_1)
         newMemory()
@@ -249,6 +291,13 @@ class SaveMediaTest {
         dao.insertMediaItems(media.map { it.copy(groupId = id) })
         id
     }
+
+    /** The form's saved state, as Android stores it when the app goes to the background. */
+    @SuppressLint("RestrictedApi")
+    private fun storeState() = savedState.savedStateProvider().saveState()
+
+    /** The form as it comes back after process death with the saved state [stored]. */
+    private fun restoredForm(stored: Bundle) = AddMemoryViewModel(context, SavedStateHandle.createHandle(null, stored), repository)
 
     /** Opens stored memory [id] in the form, as Edit does. */
     private fun fillFormForEditing(id: Int) {
@@ -299,6 +348,8 @@ class SaveMediaTest {
         const val DEVICE = "device"
         const val DATE_TAKEN = 1_700_000_000_000L
         const val SAVE_TIMEOUT_MS = 10_000L
+        const val SETTLE_CHECKS = 20
+        const val SETTLE_CHECK_MS = 25L
         val BEACH_BYTES = ByteArray(10_000) { (it % 251).toByte() }
         val CASTLE_BYTES = ByteArray(12_000) { (it % 241).toByte() }
         val START: ZonedDateTime = ZonedDateTime.parse("2026-01-04T10:00:00+01:00[Europe/Budapest]")

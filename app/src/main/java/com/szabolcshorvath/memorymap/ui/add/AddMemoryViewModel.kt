@@ -34,6 +34,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -65,7 +66,7 @@ class AddMemoryViewModel(
 
     /** What the user is told after a save, wherever they are: the shell shows it over any screen. */
     enum class SaveNotice(@param:StringRes val text: Int, val long: Boolean) {
-        /** The save finished after the user left the Add screen. */
+        /** The save finished after the user left the Add screen (also one found after process death, DATA-15). */
         SAVED(R.string.memory_saved, long = false),
 
         /** An edit whose memory was deleted meanwhile was saved as a new memory. */
@@ -146,7 +147,10 @@ class AddMemoryViewModel(
 
     init {
         // The draft survives process death: Android asks for it when it saves the app's state, and it is read back here.
-        savedState.get<Bundle>(FORM_STATE)?.let(::restoreState)
+        savedState.get<Bundle>(FORM_STATE)?.let {
+            restoreState(it)
+            dropIfSavedMeanwhile()
+        }
         savedState.setSavedStateProvider(FORM_STATE, ::saveState)
         publish() // The restored draft.
     }
@@ -475,6 +479,29 @@ class AddMemoryViewModel(
         pendingEditMemoryId = state.getInt(PENDING_EDIT_MEMORY_ID).takeIf { state.containsKey(PENDING_EDIT_MEMORY_ID) }
         pickingFragment = state.getString(PICKING_FRAGMENT)
         colorExpanded = state.getBoolean(COLOR_EXPANDED)
+    }
+
+    /**
+     * The draft came back after process death as Android stored it when the app went to the background, so a save that
+     * finished after that isn't in it. If the database holds the draft already (by what the memory stores, see
+     * [FormContent.isMemory]), it was saved: the form is cleared, unless it changed meanwhile, and says so (DATA-15).
+     */
+    private fun dropIfSavedMeanwhile() {
+        val restored = form
+        val editingId = editingMemoryId
+        // A draft without what a save needs was never saved; an unchanged one has nothing to lose or duplicate.
+        if (!restored.isComplete || !hasUnsavedChanges()) return
+        viewModelScope.launch {
+            val saved = if (editingId != null) {
+                memories.getGroupWithMedia(editingId)?.group?.let(restored::isMemory) == true
+            } else {
+                memories.allGroups.first().any(restored::isMemory)
+            }
+            if (saved && form == restored && editingMemoryId == editingId) {
+                resetForm()
+                _saveNotices.send(SaveNotice.SAVED)
+            }
+        }
     }
 
     /** Another tab was selected: an edit without changes is closed, so this tab offers a new memory next time. */
