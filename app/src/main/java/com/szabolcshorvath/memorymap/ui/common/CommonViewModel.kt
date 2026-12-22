@@ -53,9 +53,9 @@ class CommonViewModel(
     // meanwhile (which also dismisses the Snackbar that offers the undo).
     private val applicationScope get() = getApplication<MemoryMapApplication>().applicationScope
 
-    /** Puts back a deleted memory. */
-    fun undoDelete(deleted: MemoryGroupWithMedia) {
-        applicationScope.launch { memories.undoDelete(deleted) }
+    /** Puts back a deleted memory, unless a restore put another one under its id: then the delete is finished, keeping [keptUris]. */
+    fun undoDelete(deleted: MemoryGroupWithMedia, keptUris: Set<String>) {
+        applicationScope.launch { memories.undoDelete(deleted, keptUris) }
     }
 
     /** The delete can no longer be undone. [keptUris]: media still in use elsewhere (the Add form), whose grants stay. */

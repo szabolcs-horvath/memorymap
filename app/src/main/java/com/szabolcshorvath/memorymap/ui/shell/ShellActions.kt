@@ -115,14 +115,15 @@ class ShellActions internal constructor(
                     duration = SnackbarDuration.Long,
                 )
                 undone = result == SnackbarResult.ActionPerformed
-                if (undone) tabs.common.undoDelete(deleted)
+                if (undone) tabs.common.undoDelete(deleted, mediaUrisInForm())
             } finally {
-                // An edit of the memory still open on the Add tab saves it again as a new memory, so its media keep
-                // their grants.
-                if (!undone) tabs.common.finishDelete(deleted, tabs.addIfCreated?.mediaUrisInForm().orEmpty())
+                if (!undone) tabs.common.finishDelete(deleted, mediaUrisInForm())
             }
         }
     }
+
+    // An edit of the memory still open on the Add tab saves it again as a new memory, so its media keep their grants.
+    private fun mediaUrisInForm() = tabs.addIfCreated?.mediaUrisInForm().orEmpty()
 
     /** Where memory [detail]'s pages lead. */
     fun memoryNavigation(detail: Detail.Memory) = object : MemoryNavigation {

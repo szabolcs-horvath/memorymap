@@ -35,7 +35,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | # | | ID | Problem |
 |---|---|---|---|
 | 1 | ✅ | [BUG-23](#bug-23) | After a save, the memory pager often opens on another memory than the one just saved (reproduced). |
-| 2 | ⬜ | [DATA-13](#data-13) | After a restore, saving an open edit, or tapping Undo, overwrites whichever restored memory has that id. |
+| 2 | ✅ | [DATA-13](#data-13) | After a restore, saving an open edit, or tapping Undo, overwrites whichever restored memory has that id. |
 | 3 | ⬜ | [DATA-14](#data-14) | Saving an edit undoes a missing-photo fix made meanwhile and releases the replacement's grant. |
 | 4 | ⬜ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
 | 5 | ⬜ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 1 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 77 open
+✅ 2 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 76 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -58,11 +58,11 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [SEC-9](#sec-9) | Low | "Send logs" shares the names, folders and owner apps of unrelated photos without saying so |
 | ⬜ | [SEC-10](#sec-10) | Low | Disconnect doesn't withdraw the app's Drive access |
 
-**DATA — Data loss / integrity** · 0 of 12 fixed
+**DATA — Data loss / integrity** · 1 of 12 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
-| ⬜ | [DATA-13](#data-13) | Medium | After a restore, an open edit or a pending Undo writes into whichever memory now has that id |
+| ✅ | [DATA-13](#data-13) | Medium | After a restore, an open edit or a pending Undo writes into whichever memory now has that id |
 | ⬜ | [DATA-14](#data-14) | Medium | Saving an edit writes back the media as they were when the edit opened |
 | ⬜ | [DATA-15](#data-15) | Medium | A save that finishes in the background comes back as a draft after process death |
 | ⬜ | [DATA-16](#data-16) | Medium | After the activity is recreated, a final delete releases grants an open edit still needs |
@@ -203,14 +203,14 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="data"></a>DATA — Data loss / integrity
 
-### <a id="data-13"></a>⬜ DATA-13 · Medium · After a restore, an open edit or a pending Undo writes into whichever memory now has that id
+### <a id="data-13"></a>✅ DATA-13 · Medium · After a restore, an open edit or a pending Undo writes into whichever memory now has that id
 - **Where:** `ui/add/AddMemoryViewModel.kt:110` (`editingMemoryId`, also kept in the saved state at `:445`), `data/MemoryRepository.kt:58` (`updateGroup` by id), `data/MemoryGroupDao.kt:63-68` (`restoreDeletedGroup`, `insertGroup` with `REPLACE` and the old id), `ui/shell/ShellActions.kt:107-125`. Nothing reacts to `BackupManager.restoreBackup`.
 - **What:** A restore replaces every row but keeps the backup's ids, so an id held from before the restore may now name a different memory.
   - *Open edit:* On a new phone with memories 1–5, the user edits memory 3 and changes its title. They restore the old phone's backup (ids 1–400), return to the Add tab and save. `updateGroup(id = 3)` succeeds on the restored, unrelated memory 3. Its title, place, dates and colour are replaced, its media and fragments are deleted and replaced by the draft's, and the grants of its media are released. Nothing says so, and the next automatic backup uploads the result. With an older backup of the same phone, id 3 is usually the same memory, so the edit lands where it should.
   - *Pending Undo:* The user deletes memory 7, and a restore finishes while "Undo" is still offered (10 s, longer with "Time to take action"). Undo inserts the deleted memory with `REPLACE` over the restored memory 7, which is lost (and its media rows go with it, or get mixed with the undone ones).
 - **Fix:** Give the database a restore generation (see [STATE-3](#state-3)). An edit and a pending delete remember the generation they started in. On save, an edit from an older generation is saved as a new memory (the `savedAsNew` path of [BUG-18](REVIEW_FINDINGS.md#bug-18), with its message); a pending delete from an older generation is finished instead of undone.
 - **Checked:** read. Test: a repository test that loads an edit, calls `replaceAllIn` with other contents, saves, and expects `savedAsNew`; and the same for an Undo.
-- **Status:** Open.
+- **Status:** Fixed, without a restore generation. A save compares the memory stored under the edit's id with the memory the edit loaded, by what the memory itself stores (title, description, place, dates, colour; `FormContent.isMemory`, against the form's unchanged content, which its saved state keeps through process death). Its media aren't compared, since a re-link changes them meanwhile. Only the Add form writes those values, so a difference means a restore put another memory there: the edit is saved as a new memory, saying a backup was restored meanwhile (`SavedAsNew.REPLACED`). An edit that a same-phone backup brings back unchanged still saves into it. Undo puts a memory back under its old id, and ids are never reused, so an Undo that finds the id taken finishes the delete instead. Both checks run in the write's own transaction. Covered by `EditAcrossRestoreTest`, whose two after-restore tests fail without the checks, and `AddMemoryTest.anEditOpenedBeforeARestoreIsSavedAsANewMemoryAndLeavesTheRestoredOneAsItWas`.
 
 ### <a id="data-14"></a>⬜ DATA-14 · Medium · Saving an edit writes back the media as they were when the edit opened
 - **Where:** `data/MemoryRepository.kt:77-84` (`saveMediaItems`: matches the old rows by URI, deletes them all, inserts the form's), `ui/add/FormContent.kt:112-114` (`SelectedMedia` keeps no item id), `util/MissingMedia.kt:39-69`
@@ -812,7 +812,7 @@ Fine as they are: the memory page's `Relink(running, status)`; `SerialRunner` an
 - **Where:** id holders: `AddMemoryViewModel.editingMemoryId` (kept through process death), the Undo window ([STATE-4](#state-4)), `MemoryViewModel.memoryId`, `MissingMediaSheetViewModel.item`, `ColorPresetsModel`'s selected preset; `BackupManager.restoreBackup` tells none of them
 - **What:** A restore starts a new "generation" of ids, but no value says so. The holders that write are guarded already (`isStill`, the guarded `updateMediaLink`), apart from the open edit and the Undo ([DATA-13](#data-13)) and the preset editor ([BUG-43](#bug-43)).
 - **Sketch:** `val generation: StateFlow<Int>` on `MemoryRepository`, bumped by a restore. An edit, a pending delete and a selected preset remember it when they start, and compare it before they write.
-- **Status:** Open.
+- **Status:** Open. [DATA-13](#data-13) guarded the open edit and the Undo without a generation (by what the memory stores, and by its id being free), which a preset editor can't use as is ([BUG-43](#bug-43)).
 
 ### <a id="state-4"></a>⬜ STATE-4 · Medium · The Undo window exists only as a coroutine's local variables
 - **Where:** `ui/shell/ShellActions.kt:107-125` (`deleted`, `undone`), `data/MemoryRepository.kt:98-122` (`delete`, `undoDelete`, `finishDelete` keep no record)

@@ -13,6 +13,7 @@ import com.szabolcshorvath.memorymap.screens.Flows
 import com.szabolcshorvath.memorymap.screens.Keyboard
 import com.szabolcshorvath.memorymap.screens.MapScreen
 import com.szabolcshorvath.memorymap.screens.MemoryScreen
+import com.szabolcshorvath.memorymap.screens.SettingsScreen
 import com.szabolcshorvath.memorymap.screens.Snackbar
 import com.szabolcshorvath.memorymap.screens.TimePickerDialog
 import com.szabolcshorvath.memorymap.screens.TimelineScreen
@@ -232,6 +233,46 @@ class AddMemoryTest {
     }
 
     /**
+     * A restore keeps the backup's ids: an edit opened before it whose id the restore gave to another version of the
+     * memory must not save into that one (DATA-13).
+     */
+    @Test
+    fun anEditOpenedBeforeARestoreIsSavedAsANewMemoryAndLeavesTheRestoredOneAsItWas() {
+        TestData.memory(VIENNA)
+        TestData.signIn()
+        TestData.grantMediaAccess()
+        app.launch()
+        BottomNav.open(Tab.SETTINGS)
+        SettingsScreen.backUpNow()
+        SettingsScreen.assertResult("Backup successful")
+        // After the backup the memory is renamed, and then opened for editing again.
+        Flows.editMemory(VIENNA)
+        AddScreen.typeTitle(VIENNA_RENAMED)
+        AddScreen.save()
+        MemoryScreen.assertShowing(VIENNA_RENAMED)
+        Ui.pressBack()
+        Flows.editMemory(VIENNA_RENAMED)
+        AddScreen.typeTitle(VIENNA_IN_SPRING)
+
+        // The restore puts the memory as it was at the backup under the edit's id.
+        BottomNav.open(Tab.SETTINGS)
+        SettingsScreen.tapRestoreOnFirstBackup()
+        Dialog.tap("Restore")
+        SettingsScreen.assertResult("Restore successful")
+        BottomNav.open(Tab.ADD)
+        AddScreen.assertTitle(VIENNA_IN_SPRING)
+        AddScreen.save()
+
+        Snackbar.assertShown(SAVED_AS_NEW_AFTER_RESTORE)
+        MemoryScreen.assertShowing(VIENNA_IN_SPRING)
+        Ui.pressBack()
+        BottomNav.open(Tab.TIMELINE)
+        TimelineScreen.assertMemoryShown(VIENNA)
+        TimelineScreen.assertMemoryShown(VIENNA_IN_SPRING)
+        TimelineScreen.assertMemoryGone(VIENNA_RENAMED)
+    }
+
+    /**
      * Sideways the keyboard leaves the form little height: the Save button gives way while it is open, and the date
      * picker, whose calendar doesn't fit, opens for typing the date.
      */
@@ -340,10 +381,12 @@ class AddMemoryTest {
         const val DRAFT = "Half-written memory"
         const val VIENNA = "Vienna trip"
         const val VIENNA_RENAMED = "Vienna weekend"
+        const val VIENNA_IN_SPRING = "Vienna in spring"
         const val DISCARD_DRAFT = "Discard the new memory?"
         const val MEMORY_SAVED = "Memory saved"
         const val MEMORY_DELETED = "Memory deleted"
         const val SAVED_AS_NEW = "This memory was deleted meanwhile, so your changes were saved as a new memory"
+        const val SAVED_AS_NEW_AFTER_RESTORE = "A backup was restored meanwhile, so your changes were saved as a new memory"
 
         // Longer than the 5 s the pager's list of memories keeps following the database once the pager closes.
         const val PAGER_LIST_EXPIRED_MS = 7_000L

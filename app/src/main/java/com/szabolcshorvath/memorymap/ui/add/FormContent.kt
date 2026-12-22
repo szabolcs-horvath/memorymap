@@ -56,6 +56,13 @@ internal data class FormContent(
     /** Only what a save stores: whether a fragment's colour sliders are open is only how the form looks. */
     fun withoutLooks() = copy(fragments = fragments.map { it.copy(isColorExpanded = false) })
 
+    /**
+     * Whether [stored] is the memory this content was loaded from, by what the memory itself stores (not its media,
+     * which a re-link changes meanwhile). Only the Add form writes those, so another value means another memory.
+     */
+    fun isMemory(stored: MemoryGroup): Boolean =
+        of(MemoryGroupWithMedia(stored, emptyList(), emptyList())).toGroup(stored.id) == toGroup(stored.id)
+
     /** The memory as it is stored, with id [id] (0 for a new one); an all-day memory spans its days from start to end. */
     fun toGroup(id: Int): MemoryGroup = MemoryGroup(
         id = id,
