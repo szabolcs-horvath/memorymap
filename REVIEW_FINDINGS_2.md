@@ -38,7 +38,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | 2 | ✅ | [DATA-13](#data-13) | After a restore, saving an open edit, or tapping Undo, overwrites whichever restored memory has that id. |
 | 3 | ✅ | [DATA-14](#data-14) | Saving an edit undoes a missing-photo fix made meanwhile and releases the replacement's grant. |
 | 4 | ✅ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
-| 5 | ⬜ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
+| 5 | ✅ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
 | 6 | ⬜ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
 | 7 | ⬜ | [BUG-24](#bug-24) | Saved dialogs, pickers and scroll positions inside the tabs don't survive a real process death (reproduced). |
 | 8 | ⬜ | [DATA-17](#data-17) | Failed automatic backups are never retried until the next change, and the only warning disappears after a day. |
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 4 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 74 open
+✅ 5 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 73 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -58,13 +58,13 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [SEC-9](#sec-9) | Low | "Send logs" shares the names, folders and owner apps of unrelated photos without saying so |
 | ⬜ | [SEC-10](#sec-10) | Low | Disconnect doesn't withdraw the app's Drive access |
 
-**DATA — Data loss / integrity** · 2 of 12 fixed
+**DATA — Data loss / integrity** · 3 of 12 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
 | ✅ | [DATA-13](#data-13) | Medium | After a restore, an open edit or a pending Undo writes into whichever memory now has that id |
 | ✅ | [DATA-14](#data-14) | Medium | Saving an edit writes back the media as they were when the edit opened |
-| ⬜ | [DATA-15](#data-15) | Medium | A save that finishes in the background comes back as a draft after process death |
+| ✅ | [DATA-15](#data-15) | Medium | A save that finishes in the background comes back as a draft after process death |
 | ⬜ | [DATA-16](#data-16) | Medium | After the activity is recreated, a final delete releases grants an open edit still needs |
 | ⬜ | [DATA-17](#data-17) | Medium | Failed automatic backups go unnoticed and aren't retried |
 | ⬜ | [DATA-18](#data-18) | Low | Connecting Drive backs up nothing until the next change |
@@ -223,12 +223,12 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 - **Checked:** read. Test: in `SaveMediaTest`, load M into the form, `replaceMedia` one of its rows, save, and assert the row still holds the replacement and its grant.
 - **Status:** Fixed. `SelectedMedia.itemId` keeps the id of an item loaded for editing (also in its Bundle). When an edit replaces its memory's media, `saveMediaItems` takes such an item as it is stored then, with the form's order, so a re-link or a replacement made meanwhile stays, and an item removed meanwhile stays removed. Picks keep the old handling, and an edit saved as a new memory keeps the form's copies. Covered by two `SaveMediaTest` tests (a replacement and a removal made meanwhile), which fail without the fix.
 
-### <a id="data-15"></a>⬜ DATA-15 · Medium · A save that finishes in the background comes back as a draft after process death
+### <a id="data-15"></a>✅ DATA-15 · Medium · A save that finishes in the background comes back as a draft after process death
 - **Where:** `ui/add/AddMemoryViewModel.kt:144-145`, `:442-450` (the draft is put in the saved state only when Android saves the activity's state, at `onStop`), `:423-431` (`onSaved`)
 - **What:** The user taps Save on a new memory with several photos and presses Home before the save ends. `onStop` stores the full draft. The save completes and clears the form in memory, but the saved state keeps the draft. If Android later kills the process, the app comes back with the full "New memory" form, as if it was never saved; the `SaveResult` that would have opened the memory died with the process. Saving again creates a second memory. For an edit, the form reopens with "unsaved" changes that are in fact saved.
 - **Fix:** Give each draft an id (in `FormContent`). When a save commits, store the id of the last saved draft (in `AppPreferences`); in `restoreState`, drop a restored draft whose id was saved. The draft id also helps [STATE-1](#state-1).
 - **Checked:** read (saved-state providers run only in `onSaveInstanceState`). Needs a real process kill to reproduce (see [TEST-7](#test-7)): save, press Home, let the save finish, `adb shell am kill`, return.
-- **Status:** Open.
+- **Status:** Fixed without a draft id: when a draft comes back after process death, the form looks for it in the database (`dropIfSavedMeanwhile`, comparing what the memory stores with `FormContent.isMemory`): a new memory among all memories, an edit against its own memory. If it is there, the save finished after Android stored the draft, so the form is cleared (unless it changed meanwhile) and says "Memory saved". A draft without a title or place was never saved and isn't checked. Covered by three `SaveMediaTest` tests that restore the form from its real saved state (a new memory and an edit saved after it was stored, which fail without the check, and a draft that wasn't saved, which stays).
 
 ### <a id="data-16"></a>⬜ DATA-16 · Medium · After the activity is recreated, a final delete releases grants an open edit still needs
 - **Where:** `ui/shell/ShellActions.kt:122`, `ui/shell/TabViewModels.kt:18-27` (`addIfCreated`)
