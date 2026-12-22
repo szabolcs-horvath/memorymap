@@ -41,7 +41,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | 5 | ✅ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
 | 6 | ✅ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
 | 7 | ✅ | [BUG-24](#bug-24) | Saved dialogs, pickers and scroll positions inside the tabs don't survive a real process death (reproduced). |
-| 8 | ⬜ | [DATA-17](#data-17) | Failed automatic backups are never retried until the next change, and the only warning disappears after a day. |
+| 8 | ✅ | [DATA-17](#data-17) | Failed automatic backups are never retried until the next change, and the only warning disappears after a day. |
 | 9 | ⬜ | [BUG-28](#bug-28) | Settings can stay busy for good after a rotation, or turn its buttons back on while work still runs. |
 | 10 | ⬜ | [BUILD-7](#build-7) | CodeQL has failed on every run since Kotlin 2.5.0: no security scan for days, and a red check on every PR. |
 
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 7 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 71 open
+✅ 8 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 70 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -58,7 +58,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [SEC-9](#sec-9) | Low | "Send logs" shares the names, folders and owner apps of unrelated photos without saying so |
 | ⬜ | [SEC-10](#sec-10) | Low | Disconnect doesn't withdraw the app's Drive access |
 
-**DATA — Data loss / integrity** · 3 of 12 fixed
+**DATA — Data loss / integrity** · 4 of 12 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
@@ -66,7 +66,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ✅ | [DATA-14](#data-14) | Medium | Saving an edit writes back the media as they were when the edit opened |
 | ✅ | [DATA-15](#data-15) | Medium | A save that finishes in the background comes back as a draft after process death |
 | ⬜ | [DATA-16](#data-16) | Medium | After the activity is recreated, a final delete releases grants an open edit still needs |
-| ⬜ | [DATA-17](#data-17) | Medium | Failed automatic backups go unnoticed and aren't retried |
+| ✅ | [DATA-17](#data-17) | Medium | Failed automatic backups go unnoticed and aren't retried |
 | ⬜ | [DATA-18](#data-18) | Low | Connecting Drive backs up nothing until the next change |
 | ⬜ | [DATA-19](#data-19) | Low | The details backfill never schedules a backup |
 | ⬜ | [DATA-20](#data-20) | Low | The start-up thumbnail prune can run while an Undo is still offered |
@@ -241,12 +241,12 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 - **Checked:** read. Test: `SaveErrorTest`'s steps with a rotation (or `simulateProcessDeath()`) before the delete, then `MemoryScreen.assertPhotoLoaded()`.
 - **Status:** Open.
 
-### <a id="data-17"></a>⬜ DATA-17 · Medium · Failed automatic backups go unnoticed and aren't retried
+### <a id="data-17"></a>✅ DATA-17 · Medium · Failed automatic backups go unnoticed and aren't retried
 - **Where:** `backup/AutomaticBackups.kt:43-64`, `:76`; `ui/settings/Backups.kt:178-181`; WorkManager 2.12.0's `WorkDatabase` clean-up (`CleanupCallback`)
 - **What:** When Drive access lapses (access removed in the Google account, a password change) or Drive keeps failing, the next change's backup fails: at once for missing access, after 5 attempts (about 15 minutes) otherwise. Nothing tries again until the user changes something. The only sign is Settings' "The last automatic backup failed" line, and WorkManager deletes finished work a day after it was enqueued, so the status falls back to idle and the line disappears. The user keeps adding memories that never reach Drive, and losing the phone loses them.
 - **Fix:** Store when the last backup succeeded and when the data last changed (`AppPreferences`). While the data is newer than the last backup: say so in Settings (with the reason, and "Allow access" for missing access), consider a start-up message for missing access, and schedule a backup at start when the last failure was retryable.
 - **Checked:** read (app and WorkManager sources).
-- **Status:** Open.
+- **Status:** Fixed with one stored flag instead of two timestamps: `AppPreferences.automaticBackupFailed` is set when an automatic backup gives up (missing access, or the last of its attempts), and cleared when any backup succeeds or nobody is signed in. Settings' line shows the failure until then, also after WorkManager forgot the run, and says the latest changes aren't on Drive yet. When the app starts (not on a recreation), a failed one is scheduled again, keeping one that is pending or running (`AutomaticBackups.retryIfFailed`). Left out: the failure's reason and "Allow access" on that line, and a start-up message. Covered by `AutomaticBackupFailureTest` (with a fake Drive), whose "gives up" and "a success clears it" tests fail without the flag.
 
 ### <a id="data-18"></a>⬜ DATA-18 · Low · Connecting Drive backs up nothing until the next change
 - **Where:** `ui/settings/SettingsViewModel.kt:150-152` (`signedIn`); `AutomaticBackups.schedule` is called only by writes.

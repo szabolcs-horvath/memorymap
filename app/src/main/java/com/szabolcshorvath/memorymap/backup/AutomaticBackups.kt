@@ -13,8 +13,11 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.szabolcshorvath.memorymap.appContainer
+import com.szabolcshorvath.memorymap.data.AppPreferences
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.concurrent.TimeUnit
 
@@ -44,10 +47,25 @@ object AutomaticBackups {
         WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, request())
     }
 
-    /** The automatic backup's state, for showing it in the UI. */
+    /**
+     * After an automatic backup that gave up ([AppPreferences.automaticBackupFailed]): makes sure another one is
+     * scheduled, keeping one that is pending or running already. Called when the app starts, so a failure doesn't wait
+     * for the next change (DATA-17).
+     */
+    suspend fun retryIfFailed(context: Context) {
+        if (!context.appContainer.preferences.automaticBackupFailed.first()) return
+        WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request())
+    }
+
+    /**
+     * The automatic backup's state, for showing it in the UI. A failure shows until a backup succeeds, also after
+     * WorkManager has forgotten the failed run.
+     */
     fun status(context: Context): Flow<AutomaticBackupStatus> =
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(UNIQUE_WORK_NAME)
-            .map { infos -> statusOf(infos.map { it.state }) }
+            .combine(context.appContainer.preferences.automaticBackupFailed) { infos, failed ->
+                statusOf(infos.map { it.state }, failed)
+            }
             .distinctUntilChanged()
 
     internal fun request(): OneTimeWorkRequest = OneTimeWorkRequestBuilder<AutomaticBackupWorker>()
@@ -56,10 +74,11 @@ object AutomaticBackups {
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_MINUTES, TimeUnit.MINUTES)
         .build()
 
-    internal fun statusOf(states: Collection<WorkInfo.State>): AutomaticBackupStatus = when {
+    /** [failed]: the last automatic backup gave up ([AppPreferences.automaticBackupFailed]). */
+    internal fun statusOf(states: Collection<WorkInfo.State>, failed: Boolean = false): AutomaticBackupStatus = when {
         WorkInfo.State.RUNNING in states -> AutomaticBackupStatus.RUNNING
         states.any { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.BLOCKED } -> AutomaticBackupStatus.PENDING
-        WorkInfo.State.FAILED in states -> AutomaticBackupStatus.FAILED
+        failed || WorkInfo.State.FAILED in states -> AutomaticBackupStatus.FAILED
         else -> AutomaticBackupStatus.IDLE
     }
 }
@@ -71,10 +90,17 @@ enum class AutomaticBackupOutcome { SUCCEEDED, NOT_SIGNED_IN, RETRY, FAILED }
 class AutomaticBackupWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        return when (applicationContext.appContainer.backupManager.runAutomaticBackup()) {
-            AutomaticBackupOutcome.SUCCEEDED, AutomaticBackupOutcome.NOT_SIGNED_IN -> Result.success()
-            AutomaticBackupOutcome.RETRY -> if (runAttemptCount + 1 < AutomaticBackups.MAX_ATTEMPTS) Result.retry() else Result.failure()
-            AutomaticBackupOutcome.FAILED -> Result.failure()
+        val outcome = applicationContext.appContainer.backupManager.runAutomaticBackup()
+        val retries = outcome == AutomaticBackupOutcome.RETRY && runAttemptCount + 1 < AutomaticBackups.MAX_ATTEMPTS
+        val gaveUp = outcome == AutomaticBackupOutcome.FAILED || (outcome == AutomaticBackupOutcome.RETRY && !retries)
+        // A success clears the mark itself (BackupManager.performBackup); with nobody signed in, nothing is missing.
+        val preferences = applicationContext.appContainer.preferences
+        if (gaveUp) preferences.setAutomaticBackupFailed(true)
+        if (outcome == AutomaticBackupOutcome.NOT_SIGNED_IN) preferences.setAutomaticBackupFailed(false)
+        return when {
+            gaveUp -> Result.failure()
+            retries -> Result.retry()
+            else -> Result.success()
         }
     }
 }

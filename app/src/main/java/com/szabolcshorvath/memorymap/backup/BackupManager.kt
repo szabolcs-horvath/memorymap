@@ -65,6 +65,8 @@ class BackupManager(private val context: Context, private val db: MemoryMapDatab
             uploadBackup(email, isAutomatic, zipFile)
             // Still holding the lock, so no restore downloads a backup while it is moved to the trash.
             if (isAutomatic) BackupTrimming.trim(context, email, preferences.backupRetention.first())
+            // What an automatic backup that gave up missed is on Drive now, whichever kind of backup took it there.
+            preferences.setAutomaticBackupFailed(false)
         }
 
     /**

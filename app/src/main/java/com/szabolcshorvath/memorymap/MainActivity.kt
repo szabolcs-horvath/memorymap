@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import com.szabolcshorvath.memorymap.backup.AutomaticBackups
 import com.szabolcshorvath.memorymap.ui.shell.AppShell
 import com.szabolcshorvath.memorymap.ui.shell.ShellMessage
 import com.szabolcshorvath.memorymap.ui.shell.ShellViewModel
@@ -37,6 +38,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             checkAppStatus()
         }
+        // Once per start, not again when the activity is recreated.
+        if (savedInstanceState == null) lifecycleScope.launch { AutomaticBackups.retryIfFailed(applicationContext) }
     }
 
     private suspend fun checkAppStatus() {
