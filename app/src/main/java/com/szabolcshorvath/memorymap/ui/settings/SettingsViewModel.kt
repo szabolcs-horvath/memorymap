@@ -101,6 +101,9 @@ class SettingsViewModel(
     /** Whether a Drive authorization under way is for a backup (else for loading the list). */
     private var isBackupRequested: Boolean = false
 
+    /** What runs that the screen waits for. Made before `init`, whose collectors may start some at once. */
+    private val operations = RunningOperations { busy -> state.update { it.copy(busy = busy) } }
+
     init {
         viewModelScope.launch { settings.map.collect { map -> state.update { it.copy(map = map) } } }
         viewModelScope.launch { colorPresets.state.collect { presets -> state.update { it.copy(colorPresets = presets) } } }
@@ -123,12 +126,16 @@ class SettingsViewModel(
 
     // Busy state and results
 
-    /** Turns the screen's buttons off and shows [status]; [hideResult] hides the last result line meanwhile. */
-    fun startBusy(status: String?, hideResult: Boolean = true) {
-        state.update { it.copy(busy = Busy(status), result = if (hideResult) null else it.result) }
+    /**
+     * Turns the screen's buttons off and shows [status] until [endBusy] with the token this returns; [hideResult] hides
+     * the last result line meanwhile.
+     */
+    fun startBusy(status: String?, hideResult: Boolean = true): Int {
+        if (hideResult) state.update { it.copy(result = null) }
+        return operations.start(status)
     }
 
-    fun endBusy() = state.update { it.copy(busy = null) }
+    fun endBusy(token: Int) = operations.end(token)
 
     private fun showResult(message: String, isError: Boolean) =
         state.update { it.copy(result = OperationResult(message, isError)) }
@@ -157,28 +164,32 @@ class SettingsViewModel(
         preferences.setEmail(null)
     }
 
-    /** A Drive authorization starts: for a backup if [forBackup], else for loading the list. */
+    /** The busy token of the Drive authorization a backup waits for, while it runs. */
+    private var authorizationBusy: Int? = null
+
+    /**
+     * A Drive authorization starts: for a backup if [forBackup] (the screen is busy until it ends), else for loading
+     * the list.
+     */
     fun startDriveAuthorization(forBackup: Boolean) {
         isBackupRequested = forBackup
+        if (forBackup && authorizationBusy == null) authorizationBusy = startBusy(app.getString(R.string.backup_starting))
     }
 
     /**
      * The Drive authorization ended. [granted]: back up, if that is what it was asked for, else load the list; otherwise
-     * (it failed or the user turned it down) nothing is backed up or loaded.
+     * (it failed, the user turned it down, or a recreation cancelled the wait) nothing is backed up or loaded.
      */
     fun onDriveAuthorization(granted: Boolean) {
         val email = state.value.email
-        if (!granted || email == null) {
-            isBackupRequested = false
-            endBusy()
-            return
+        val forBackup = isBackupRequested
+        isBackupRequested = false
+        if (granted && email != null) {
+            if (forBackup) performBackup(email) else loadBackups(email)
         }
-        if (isBackupRequested) {
-            isBackupRequested = false
-            performBackup(email)
-        } else {
-            loadBackups(email)
-        }
+        // After the next step took the screen's busy state, so the card doesn't flicker off in between.
+        authorizationBusy?.let(::endBusy)
+        authorizationBusy = null
     }
 
     /** The consent screen that the last failed list call came with, if any. */
@@ -195,7 +206,7 @@ class SettingsViewModel(
     private fun loadBackups(email: String, quiet: Boolean = false, refreshing: Boolean = false) {
         viewModelScope.launch {
             if (refreshing) state.update { it.copy(refreshing = true) }
-            if (!quiet) startBusy(app.getString(R.string.loading_backups), hideResult = false)
+            val busy = if (quiet) null else startBusy(app.getString(R.string.loading_backups), hideResult = false)
             try {
                 backupManager.listBackups(email).fold(
                     onSuccess = { files ->
@@ -210,7 +221,7 @@ class SettingsViewModel(
                     },
                 )
             } finally {
-                if (!quiet) endBusy()
+                busy?.let(::endBusy)
                 state.update { it.copy(refreshing = false) }
             }
         }
@@ -268,9 +279,12 @@ class SettingsViewModel(
         then: () -> Unit,
     ) {
         viewModelScope.launch {
-            startBusy(app.getString(starting))
-            val result = operation { status -> startBusy(status) }
-            endBusy()
+            val busy = startBusy(app.getString(starting))
+            val result = try {
+                operation { status -> operations.update(busy, status) }
+            } finally {
+                endBusy(busy)
+            }
             result.fold(
                 onSuccess = {
                     showResult(app.getString(succeeded), isError = false)
@@ -288,11 +302,11 @@ class SettingsViewModel(
      */
     private fun relinkAfterRestore() {
         viewModelScope.launch {
-            startBusy(app.getString(R.string.relink_scanning), hideResult = false)
+            val busy = startBusy(app.getString(R.string.relink_scanning), hideResult = false)
             val result = try {
-                MediaRelinker.relink(app) { status -> startBusy(status, hideResult = false) }
+                MediaRelinker.relink(app) { status -> operations.update(busy, status) }
             } finally {
-                endBusy()
+                endBusy(busy)
             }
             if (!PermissionUtil.hasAllMediaPermissions(app) && result.missingCount > 0) {
                 eventChannel.send(SettingsEvent.OfferMoreMediaAccess)
@@ -321,11 +335,11 @@ class SettingsViewModel(
     /** Re-links the photos and videos (the Re-link button), showing the run's progress. */
     fun relink() {
         viewModelScope.launch {
-            startBusy(app.getString(R.string.relink_scanning))
+            val busy = startBusy(app.getString(R.string.relink_scanning))
             try {
-                MediaRelinker.relink(app) { status -> startBusy(status) }
+                MediaRelinker.relink(app) { status -> operations.update(busy, status) }
             } finally {
-                endBusy()
+                endBusy(busy)
                 eventChannel.send(SettingsEvent.Message(R.string.relink_complete))
             }
         }

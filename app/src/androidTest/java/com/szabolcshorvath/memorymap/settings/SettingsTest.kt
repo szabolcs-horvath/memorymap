@@ -23,6 +23,7 @@ import com.szabolcshorvath.memorymap.screens.TimelineScreen
 import com.szabolcshorvath.memorymap.screens.Ui
 import com.szabolcshorvath.memorymap.testing.MemoryMapAppRule
 import com.szabolcshorvath.memorymap.testing.TestData
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,6 +95,24 @@ class SettingsTest {
         BottomNav.open(Tab.MAP)
         MapScreen.assertMarkerShown(KEPT)
         MapScreen.assertMarkerGone("2 Memories")
+    }
+
+    /** Turning the phone while "Back up now" waits for Drive access doesn't leave Settings busy for good (BUG-28). */
+    @Test
+    fun turningThePhoneWhileABackupWaitsForDriveAccessDoesNotLeaveSettingsBusy() {
+        TestData.signIn()
+        openSettings()
+        SettingsScreen.waitUntilIdle()
+        FakeAccountService.authorizationGate = CompletableDeferred()
+
+        SettingsScreen.backUpNow()
+        Ui.rotateToLandscape()
+
+        SettingsScreen.waitUntilIdle()
+        FakeAccountService.authorizationGate?.complete(Unit)
+        Ui.rotateToPortrait()
+        SettingsScreen.backUpNow()
+        SettingsScreen.assertResult("Backup successful")
     }
 
     @Test

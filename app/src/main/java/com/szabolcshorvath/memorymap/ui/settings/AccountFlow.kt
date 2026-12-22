@@ -41,19 +41,18 @@ class AccountFlow internal constructor(
     // Credential Manager throws many kinds of exception: each is logged for "Send logs", and the user gets plain words.
     @Suppress("TooGenericExceptionCaught")
     fun signIn() {
-        viewModel.startBusy(activity.getString(R.string.signing_in))
+        val busy = viewModel.startBusy(activity.getString(R.string.signing_in))
         scope.launch {
             try {
                 val email = AppServices.accounts.signIn(activity)
                 viewModel.signedIn(email)
                 requestDriveAuthorization(isBackup = false, email = email)
-                viewModel.endBusy()
             } catch (e: CancellationException) {
-                viewModel.endBusy()
                 throw e
             } catch (e: Exception) {
-                viewModel.endBusy()
                 signInFailed(e)
+            } finally {
+                viewModel.endBusy(busy)
             }
         }
     }
@@ -87,10 +86,7 @@ class AccountFlow internal constructor(
         }
     }
 
-    fun backUpNow() {
-        viewModel.startBusy(activity.getString(R.string.backup_starting))
-        requestDriveAuthorization(isBackup = true)
-    }
+    fun backUpNow() = requestDriveAuthorization(isBackup = true)
 
     /**
      * Asks for Drive access again, then reloads the list: on the consent screen the failed call came with, or else as
@@ -111,7 +107,7 @@ class AccountFlow internal constructor(
     @Suppress("TooGenericExceptionCaught")
     private fun requestDriveAuthorization(isBackup: Boolean, email: String? = viewModel.uiState.value.email) {
         if (email == null) {
-            viewModel.endBusy()
+            viewModel.onDriveAuthorization(granted = false)
             return
         }
         viewModel.startDriveAuthorization(forBackup = isBackup)
@@ -124,6 +120,8 @@ class AccountFlow internal constructor(
                         consentLauncher.launch(IntentSenderRequest.Builder(authorization.intentSender).build())
                 }
             } catch (e: CancellationException) {
+                // The activity was recreated while Play services answered: the screen stops waiting for it.
+                viewModel.onDriveAuthorization(granted = false)
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to authorize", e)
