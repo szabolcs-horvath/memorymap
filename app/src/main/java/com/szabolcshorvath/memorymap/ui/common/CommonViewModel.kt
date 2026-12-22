@@ -27,7 +27,13 @@ class CommonViewModel(
     preferences: AppPreferences
 ) : AndroidViewModel(application) {
 
-    val allGroups = memories.allGroups.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_FLOW_TIMEOUT_MILLIS), emptyList())
+    // Only the pager collects it. Without replayExpirationMillis = 0, a pager opened after it had been closed for a while
+    // would start from the list it last saw, which lacks any memory added since (BUG-23).
+    val allGroups = memories.allGroups.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(STATE_FLOW_TIMEOUT_MILLIS, replayExpirationMillis = 0),
+        emptyList()
+    )
     val allPresets = presets.allPresets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_FLOW_TIMEOUT_MILLIS), emptyList())
 
     val showFragmentsEnabled: StateFlow<Boolean> = preferences.showFragmentMarkers
@@ -36,6 +42,9 @@ class CommonViewModel(
             started = SharingStarted.WhileSubscribed(STATE_FLOW_TIMEOUT_MILLIS),
             initialValue = PreferencesKeys.SHOW_FRAGMENT_MARKERS_DEFAULT_VALUE
         )
+
+    /** Whether memory [id] is in the database now. */
+    suspend fun memoryExists(id: Int): Boolean = memories.getGroupWithMedia(id) != null
 
     /** Adds the default colour presets when there are none, as on the first start. */
     suspend fun addDefaultPresetsIfEmpty() = presets.addDefaultsIfEmpty()

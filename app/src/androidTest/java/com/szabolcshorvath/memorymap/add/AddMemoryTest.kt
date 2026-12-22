@@ -1,6 +1,7 @@
 package com.szabolcshorvath.memorymap.add
 
 import android.graphics.Color
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.szabolcshorvath.memorymap.fakes.FakeMediaPicker
 import com.szabolcshorvath.memorymap.screens.AddScreen
@@ -189,6 +190,28 @@ class AddMemoryTest {
         AddScreen.assertNew()
     }
 
+    /**
+     * The pager's list of memories stops following the database a few seconds after the pager closes (BUG-23). A pager
+     * opened later, here by a save, must still open on the memory saved, not on one of the memories it last saw.
+     */
+    @Test
+    fun aSavedMemoryOpensOnItsOwnPageAlsoLongAfterThePagerWasClosed() {
+        TestData.memory(VIENNA)
+        app.launch()
+        Flows.openMemory(VIENNA)
+        Ui.pressBack()
+        MemoryScreen.assertGone()
+        SystemClock.sleep(PAGER_LIST_EXPIRED_MS)
+        Ui.catchUp()
+
+        BottomNav.open(Tab.ADD)
+        AddScreen.typeTitle(PICNIC)
+        Flows.pickLocationOnMap()
+        AddScreen.save()
+
+        MemoryScreen.assertShowing(PICNIC)
+    }
+
     @Test
     fun anEditOfAMemoryDeletedMeanwhileIsSavedAsANewMemoryAndSaysSo() {
         TestData.memory(VIENNA)
@@ -321,6 +344,9 @@ class AddMemoryTest {
         const val MEMORY_SAVED = "Memory saved"
         const val MEMORY_DELETED = "Memory deleted"
         const val SAVED_AS_NEW = "This memory was deleted meanwhile, so your changes were saved as a new memory"
+
+        // Longer than the 5 s the pager's list of memories keeps following the database once the pager closes.
+        const val PAGER_LIST_EXPIRED_MS = 7_000L
 
         // Days and hours that can't be mistaken for one another in the date line ("Aug 5, 2026 8:00 PM - ...").
         const val END_DAY = 15

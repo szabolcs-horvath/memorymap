@@ -34,7 +34,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 | # | | ID | Problem |
 |---|---|---|---|
-| 1 | ⬜ | [BUG-23](#bug-23) | After a save, the memory pager often opens on another memory than the one just saved (reproduced). |
+| 1 | ✅ | [BUG-23](#bug-23) | After a save, the memory pager often opens on another memory than the one just saved (reproduced). |
 | 2 | ⬜ | [DATA-13](#data-13) | After a restore, saving an open edit, or tapping Undo, overwrites whichever restored memory has that id. |
 | 3 | ⬜ | [DATA-14](#data-14) | Saving an edit undoes a missing-photo fix made meanwhile and releases the replacement's grant. |
 | 4 | ⬜ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 0 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 78 open
+✅ 1 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 77 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -75,11 +75,11 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [DATA-23](#data-23) | Low | Two "Memory Map Backups" folders can appear, and one of them is then hidden |
 | ⬜ | [DATA-24](#data-24) | Low | Trimming counts the automatic backups of every device on the account together |
 
-**BUG — Functional bugs** · 0 of 26 fixed
+**BUG — Functional bugs** · 1 of 26 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
-| ⬜ | [BUG-23](#bug-23) | High | The memory pager opens on the wrong memory after a save |
+| ✅ | [BUG-23](#bug-23) | High | The memory pager opens on the wrong memory after a save |
 | ⬜ | [BUG-24](#bug-24) | Medium | Saved UI state inside the tabs is lost after a real process death |
 | ⬜ | [BUG-25](#bug-25) | Medium | The media viewer loads every item, also those known to be missing or from another phone |
 | ⬜ | [BUG-26](#bug-26) | Medium | Videos keep playing in the background, ignore audio focus and restart when the phone is turned |
@@ -303,7 +303,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="bug"></a>BUG — Functional bugs
 
-### <a id="bug-23"></a>⬜ BUG-23 · High · The memory pager opens on the wrong memory after a save
+### <a id="bug-23"></a>✅ BUG-23 · High · The memory pager opens on the wrong memory after a save
 - **Where:** `ui/common/CommonViewModel.kt:30`, `ui/memory/MemoryPagerRoute.kt:25-29`
 - **What:** The pager reads `CommonViewModel.allGroups`, a `stateIn(WhileSubscribed(5000), emptyList())` that only the pager collects. Once the pager has been closed for 5 s the list stops updating but keeps its last value, and the pager starts from it.
   1. Open any memory, go back.
@@ -313,7 +313,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
   - The user sees another memory than the one they saved. The same happens for any memory missing from the old list (one restored or added since, opened from the Map or the Timeline). The UI test `anEditOfAMemoryDeletedMeanwhile…` passes only because its old list is empty, and then the pager waits.
 - **Fix:** `SharingStarted.WhileSubscribed(STATE_FLOW_TIMEOUT_MILLIS, replayExpirationMillis = 0)` for `allGroups`, so the pager waits for fresh data as it does the first time. Also start the pager only once `initialMemoryId` is in the list (or the memory is known to be gone).
 - **Checked:** reproduced. A UI test with an older memory: open it from the Timeline, Back, wait 7 s, save a new memory; the pager showed "Older memory" instead of "Newest memory". Turn it into a real test (`AddMemoryTest`) with the fix.
-- **Status:** Open.
+- **Status:** Fixed. `CommonViewModel.allGroups` drops its last list once the pager has been closed for 5 s (`replayExpirationMillis = 0`), and `MemoryPagerRoute` starts only once the list has its memory, or once the database says the memory is gone (`CommonViewModel.memoryExists`): right after a save, a list still collected can lack the memory just saved. Covered by `AddMemoryTest.aSavedMemoryOpensOnItsOwnPageAlsoLongAfterThePagerWasClosed`, which failed without the fix.
 
 ### <a id="bug-24"></a>⬜ BUG-24 · Medium · Saved UI state inside the tabs is lost after a real process death
 - **Where:** `ui/shell/TabHost.kt:82` (`saveableState.SaveableStateProvider(tab)`); Compose runtime 1.13.1: `SaveableStateHolder` wraps the content in `ReusableContent(key)`, and `GapComposer.updateCompositeKeyWhenWeEnterGroup` mixes that key's `hashCode()` into the keys `rememberSaveable` saves under (only a group's *data key* of enum type gets its ordinal)
