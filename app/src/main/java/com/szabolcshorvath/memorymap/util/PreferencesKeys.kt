@@ -16,4 +16,7 @@ object PreferencesKeys {
 
     /** Whether the user said no to location access when last asked (see `MyLocationRequester`). */
     val LOCATION_PERMISSION_DENIED = booleanPreferencesKey("location_permission_denied")
+
+    /** Whether the last automatic backup gave up, until a backup succeeds (see `AutomaticBackups`). */
+    val AUTOMATIC_BACKUP_FAILED = booleanPreferencesKey("automatic_backup_failed")
 }

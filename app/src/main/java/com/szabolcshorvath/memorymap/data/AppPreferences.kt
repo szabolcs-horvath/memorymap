@@ -21,7 +21,7 @@ internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(n
 
 /**
  * The app's preferences (keys and defaults in [PreferencesKeys]): the map's, the signed-in account, how long automatic backups are kept, and whether the user
- * said no to location access. Writes may be called from the main thread.
+ * said no to location access, and whether the last automatic backup failed. Writes may be called from the main thread.
  */
 class AppPreferences(context: Context) {
     private val store = context.applicationContext.dataStore
@@ -60,6 +60,14 @@ class AppPreferences(context: Context) {
     suspend fun isLocationDenied(): Boolean = store.data.first()[PreferencesKeys.LOCATION_PERMISSION_DENIED] ?: false
 
     suspend fun setLocationDenied(denied: Boolean) = set(PreferencesKeys.LOCATION_PERMISSION_DENIED, denied)
+
+    /**
+     * Whether the last automatic backup gave up, so the latest changes may not be on Drive: set when one does, cleared
+     * when a backup succeeds. Kept here because WorkManager forgets a failed run after a day (DATA-17).
+     */
+    val automaticBackupFailed: Flow<Boolean> = read { it[PreferencesKeys.AUTOMATIC_BACKUP_FAILED] ?: false }
+
+    suspend fun setAutomaticBackupFailed(failed: Boolean) = set(PreferencesKeys.AUTOMATIC_BACKUP_FAILED, failed)
 
     private fun <T> read(value: (Preferences) -> T): Flow<T> = store.data.map(value).distinctUntilChanged()
 

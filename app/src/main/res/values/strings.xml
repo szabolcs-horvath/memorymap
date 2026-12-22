@@ -19,7 +19,7 @@
     <string name="sign_in_not_configured">Google sign-in isn\'t set up in this build (missing OAuth client ID).</string>
     <string name="auto_backup_pending">Your latest changes will be backed up shortly (when online).</string>
     <string name="auto_backup_running">Backing up your latest changes…</string>
-    <string name="auto_backup_failed">The last automatic backup failed. Tap \"Back up now\" to try again.</string>
+    <string name="auto_backup_failed">The last automatic backup failed, so your latest changes aren\'t on Drive yet. It tries again when the app starts, or tap \"Back up now\".</string>
     <string name="memory_saved">Memory saved</string>
     <string name="memory_saved_as_new">This memory was deleted meanwhile, so your changes were saved as a new memory</string>
     <string name="memory_saved_as_new_after_restore">A backup was restored meanwhile, so your changes were saved as a new memory</string>
