@@ -200,6 +200,7 @@ private fun LazyListScope.textFields(state: AddFormUiState, actions: AddMemoryAc
                 text = it
                 actions.changeTitle(it)
             },
+            enabled = !state.isSaving,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = PAGE_MARGIN)
@@ -223,6 +224,7 @@ private fun LazyListScope.textFields(state: AddFormUiState, actions: AddMemoryAc
                 text = it
                 actions.changeDescription(it)
             },
+            enabled = !state.isSaving,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = PAGE_MARGIN)
@@ -246,7 +248,7 @@ private fun firstErrorIndex(state: AddFormUiState): Int? = when {
  * its coordinates. Without a place, and after a save that needed one, it says so in the error colour.
  */
 @Composable
-internal fun LocationItem(place: FormPlace?, showErrors: Boolean, @StringRes missingText: Int, onClick: () -> Unit) {
+internal fun LocationItem(place: FormPlace?, showErrors: Boolean, @StringRes missingText: Int, enabled: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val missing = showErrors && place == null
     val headline = place?.headline(context) ?: stringResource(R.string.no_location_selected)
@@ -254,6 +256,7 @@ internal fun LocationItem(place: FormPlace?, showErrors: Boolean, @StringRes mis
     val errorColor = MaterialTheme.colorScheme.error
     SegmentedListItem(
         onClick = onClick,
+        enabled = enabled,
         shapes = ListItemDefaults.segmentedShapes(0, 1),
         modifier = Modifier
             .padding(horizontal = PAGE_MARGIN)
@@ -303,6 +306,7 @@ private fun LazyListScope.mediaSection(state: AddFormUiState, columns: Int, acti
     item(key = "add_media") {
         FilledTonalButton(
             onClick = actions::pickMedia,
+            enabled = !state.isSaving,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = PAGE_MARGIN),
@@ -319,7 +323,7 @@ private fun LazyListScope.mediaSection(state: AddFormUiState, columns: Int, acti
             horizontalArrangement = Arrangement.spacedBy(MEDIA_GAP),
         ) {
             rows[index].forEach { item ->
-                SelectedMediaTile(item, state.currentDeviceId, { actions.removeMedia(item) }, Modifier.weight(1f))
+                SelectedMediaTile(item, state.currentDeviceId, !state.isSaving, { actions.removeMedia(item) }, Modifier.weight(1f))
             }
             repeat(columns - rows[index].size) { Spacer(Modifier.weight(1f)) }
         }
@@ -391,7 +395,9 @@ private fun LazyListScope.formItems(
     onPick: (PickerRequest) -> Unit,
 ) {
     textFields(state, actions)
-    item(key = "location") { LocationItem(state.place, state.showErrors, R.string.save_needs_location) { actions.pickLocation(FormPart.Memory) } }
+    item(key = "location") {
+        LocationItem(state.place, state.showErrors, R.string.save_needs_location, enabled = !state.isSaving) { actions.pickLocation(FormPart.Memory) }
+    }
     item(key = "date_header") { SectionHeader(R.string.date_and_time_heading) }
     item(key = "date") {
         Surface(
@@ -399,7 +405,7 @@ private fun LazyListScope.formItems(
             shape = ListItemDefaults.segmentedShapes(0, 1).shape,
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
-            DateRows(FormPart.Memory, state.start, state.end, state.isAllDay, actions, onPick)
+            DateRows(FormPart.Memory, state.start, state.end, state.isAllDay, !state.isSaving, actions, onPick)
         }
     }
     item(key = "color") {
@@ -412,6 +418,7 @@ private fun LazyListScope.formItems(
     item(key = "add_fragment") {
         OutlinedButton(
             onClick = actions::addFragment,
+            enabled = !state.isSaving,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = PAGE_MARGIN),

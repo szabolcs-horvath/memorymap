@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -172,6 +173,34 @@ class SaveMediaTest {
 
         assertEquals(listOf(PICKER_1), saved.media().map { it.uri })
         assertEquals(listOf(1), saved.media().map { it.order })
+    }
+
+    @Test
+    fun `a photo picked just before Save is saved with the memory, not left for the next form`() {
+        val beach = photoFile("beach.jpg", BEACH_BYTES)
+        newMemory()
+        // The pick is still being read when Save is tapped.
+        form.mediaPicked(listOf(beach))
+
+        val saved = save()
+
+        assertEquals(listOf(beach.toString()), saved.media().map { it.uri })
+        assertTrue(form.form.media.isEmpty())
+    }
+
+    @Test
+    fun `an Edit request made during a save waits until the save is done, and then opens`() {
+        val other = storedMemory()
+        newMemory()
+        form.saveMemoryGroup()
+        form.requestEdit(other)
+
+        assertNull(form.handlePendingEdit())
+        assertEquals(other, form.pendingEdit.value)
+        save()
+        assertNull(form.handlePendingEdit())
+
+        awaitOnMain("the edit to open") { form.editingMemoryId == other }
     }
 
     @Test

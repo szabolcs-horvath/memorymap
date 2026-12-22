@@ -190,7 +190,7 @@ internal fun FragmentCard(
                 .drawBehind { drawRect(strip, size = Size(COLOR_STRIP_WIDTH.toPx(), size.height)) }
                 .padding(start = COLOR_STRIP_WIDTH)
         ) {
-            FragmentPlace(FormPlace.of(fragment.lat, fragment.lng, fragment.placeName, fragment.address), showErrors, { actions.pickLocation(part) }) {
+            FragmentPlace(FormPlace.of(fragment.lat, fragment.lng, fragment.placeName, fragment.address), showErrors, enabled, { actions.pickLocation(part) }) {
                 actions.removeFragment(fragment.localId)
             }
             SwitchRow(
@@ -198,6 +198,7 @@ internal fun FragmentCard(
                 fragment.isTimeVisible,
                 Modifier.testTag(TAG_OWN_TIME),
                 supporting = if (fragment.isTimeVisible) null else stringResource(R.string.inherited_from_group),
+                enabled = enabled,
             ) { actions.setOwnTime(fragment.localId, it) }
             if (fragment.isTimeVisible) {
                 DateRows(
@@ -205,6 +206,7 @@ internal fun FragmentCard(
                     fragment.startDate ?: ZonedDateTime.now(),
                     fragment.endDate ?: ZonedDateTime.now().plusHours(1),
                     fragment.isAllDay,
+                    enabled,
                     actions,
                     onPick,
                 )
@@ -217,14 +219,14 @@ internal fun FragmentCard(
 
 /** A fragment's place: a row that opens the location picker, with a button that removes the fragment. */
 @Composable
-private fun FragmentPlace(place: FormPlace?, showErrors: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
+private fun FragmentPlace(place: FormPlace?, showErrors: Boolean, enabled: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
     val context = LocalContext.current
     val missing = showErrors && place == null
     val errorColor = MaterialTheme.colorScheme.error
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPick)
+            .clickable(enabled = enabled, onClick = onPick)
             .padding(start = PAGE_MARGIN, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -249,7 +251,7 @@ private fun FragmentPlace(place: FormPlace?, showErrors: Boolean, onPick: () -> 
                 )
             }
         }
-        IconButton(onClick = onRemove) {
+        IconButton(onClick = onRemove, enabled = enabled) {
             Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.remove_fragment))
         }
     }
@@ -260,7 +262,7 @@ private fun FragmentPlace(place: FormPlace?, showErrors: Boolean, onPick: () -> 
  * it. One saved on another phone, or that fails to load, shows what it was: its type, size and date.
  */
 @Composable
-internal fun SelectedMediaTile(item: SelectedMedia, currentDeviceId: String?, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SelectedMediaTile(item: SelectedMedia, currentDeviceId: String?, enabled: Boolean, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val isVideo = item.type == MediaType.VIDEO
     SquareMediaTile(
         media = TileMedia(
@@ -274,6 +276,7 @@ internal fun SelectedMediaTile(item: SelectedMedia, currentDeviceId: String?, on
     ) {
         FilledTonalIconButton(
             onClick = onRemove,
+            enabled = enabled,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(4.dp)

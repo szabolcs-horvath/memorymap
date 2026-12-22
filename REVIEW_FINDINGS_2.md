@@ -37,7 +37,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | 1 | ✅ | [BUG-23](#bug-23) | After a save, the memory pager often opens on another memory than the one just saved (reproduced). |
 | 2 | ✅ | [DATA-13](#data-13) | After a restore, saving an open edit, or tapping Undo, overwrites whichever restored memory has that id. |
 | 3 | ✅ | [DATA-14](#data-14) | Saving an edit undoes a missing-photo fix made meanwhile and releases the replacement's grant. |
-| 4 | ⬜ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
+| 4 | ✅ | [BUG-27](#bug-27) | The form stays editable during a save, and the save's end clears whatever it holds then, an edit of another memory included. |
 | 5 | ⬜ | [DATA-15](#data-15) | A save that finishes in the background comes back as an unsaved draft after process death; saving it again duplicates the memory. |
 | 6 | ⬜ | [BUG-25](#bug-25) | The media viewer loads photos it knows are missing; for a restored MediaStore URI that can be an unrelated photo of this phone. |
 | 7 | ⬜ | [BUG-24](#bug-24) | Saved dialogs, pickers and scroll positions inside the tabs don't survive a real process death (reproduced). |
@@ -49,7 +49,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 
 ## <a id="index"></a>Index
 
-✅ 3 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 75 open
+✅ 4 fixed · 🟡 0 partly fixed · ❔ 0 to verify · ⬜ 74 open
 
 **SEC — Security / privacy** · 0 of 2 fixed
 
@@ -75,7 +75,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [DATA-23](#data-23) | Low | Two "Memory Map Backups" folders can appear, and one of them is then hidden |
 | ⬜ | [DATA-24](#data-24) | Low | Trimming counts the automatic backups of every device on the account together |
 
-**BUG — Functional bugs** · 1 of 26 fixed
+**BUG — Functional bugs** · 2 of 26 fixed
 
 | | ID | Severity | Finding |
 |---|---|---|---|
@@ -83,7 +83,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 | ⬜ | [BUG-24](#bug-24) | Medium | Saved UI state inside the tabs is lost after a real process death |
 | ⬜ | [BUG-25](#bug-25) | Medium | The media viewer loads every item, also those known to be missing or from another phone |
 | ⬜ | [BUG-26](#bug-26) | Medium | Videos keep playing in the background, ignore audio focus and restart when the phone is turned |
-| ⬜ | [BUG-27](#bug-27) | Medium | The end of a save clears whatever the form holds by then |
+| ✅ | [BUG-27](#bug-27) | Medium | The end of a save clears whatever the form holds by then |
 | ⬜ | [BUG-28](#bug-28) | Medium | Settings can stay busy for good, or stop looking busy while work still runs |
 | ⬜ | [BUG-29](#bug-29) | Medium | A photo shown as missing stays so after a re-link or a fix that changes no row |
 | ⬜ | [BUG-30](#bug-30) | Medium | The empty Add form keeps the date and time of when it was cleared |
@@ -341,7 +341,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
 - **Checked:** read (app and Media3 sources). Test: in `VideoTest`, play, press Home, return, and assert it is paused; rotate and assert the position is kept.
 - **Status:** Open.
 
-### <a id="bug-27"></a>⬜ BUG-27 · Medium · The end of a save clears whatever the form holds by then
+### <a id="bug-27"></a>✅ BUG-27 · Medium · The end of a save clears whatever the form holds by then
 - **Where:** `ui/add/AddMemoryViewModel.kt:364-392` (`saving = form`), `:423-431` (`onSaved` → `resetForm()`), `:310-313` (`mediaPicked`), `:484-497`; `ui/add/AddMemoryContent.kt` (while saving only Clear and the colour sliders are turned off)
 - **What:** A save of many photos or videos takes seconds (each is read, and cloud ones downloaded). Meanwhile the form stays editable, and when the save ends `resetForm()` clears whatever the form holds:
   - A typo fixed in the title during the save is lost, and the memory opens with the old title.
@@ -349,7 +349,7 @@ At the start of the review, the unit tests (309), Detekt, lint (0 errors) and th
   - During the save, the user opens the Timeline and taps Edit on memory B. The form still holds the draft being saved, so the app asks "Discard the new memory?" (it is being saved, not discarded). After "Discard", B loads, and then the save's end clears B's edit: the Add tab is blank and the saved draft opens instead.
 - **Fix:** Make the form read-only while saving (see [STATE-1](#state-1)); let an edit request wait until the save is done; and at the end clear the form only if it is still the one that was saved (compare a form generation). Add picked media only to the form they were picked for.
 - **Checked:** read. Test: an `AddMemoryViewModelTest` with a slow repository: start a save, `fillForEditing(B)`, and assert B is still being edited after the save.
-- **Status:** Open.
+- **Status:** Fixed, by making the form read-only while it saves rather than with a form generation: nothing can change it, so the form cleared at the end is the one saved. The screen turns its controls off while saving (text fields, place, dates, fragments, photos; Clear and the colour sliders already were). The save first waits for picks still being read, so a photo picked just before Save is saved with the memory. An Edit request made during a save stays pending until it ends (`handlePendingEdit`), so it asks nothing and then opens. Covered by two `SaveMediaTest` tests (a pick still being read, an Edit request during a save), which fail without the waits. The disabled controls have no test: unit tests don't render Compose here, and on the emulator a save ends before a check could catch it.
 
 ### <a id="bug-28"></a>⬜ BUG-28 · Medium · Settings can stay busy for good, or stop looking busy while work still runs
 - **Where:** `ui/settings/SettingsViewModel.kt:127-131` (`startBusy` / `endBusy`: one value), `:195-216` (`loadBackups`), `:241-244` (a restore's follow-up starts the re-link and a list load together), `:289-301`; `ui/settings/AccountFlow.kt:90-93`, `:112-133`; `ui/settings/SettingsRoute.kt:166-179` (`sendLogs`); `ui/settings/SettingsContent.kt:203-205` (pull to refresh isn't turned off while busy)
